@@ -130,6 +130,9 @@ function visibleWindow() {
 
 /* ---------- render de páginas (ventana virtual) ---------- */
 let queueLen = 0;
+let loadingTask;
+let leaving = false;
+const failedPages = new Set();
 const MAX_CONCURRENT = 3;
 const pendingRender = new Set();
 
@@ -148,7 +151,6 @@ function destroyPage(n) {
   st.wrap.remove();
   st.canvas.width = 0;             // libera la memoria del canvas YA
   pageState.delete(n);
-  pendingRender.delete(n);
 }
 
 async function renderPage(n) {
@@ -156,8 +158,11 @@ async function renderPage(n) {
   pendingRender.add(n);
   try {
     const page = await pdfDoc.getPage(n);
+    const [start, end] = visibleWindow();
+    if (leaving || n - 1 < start || n - 1 > end) return;
     const cssVp = page.getViewport({ scale });
-    const renderVp = page.getViewport({ scale: scale * dpr });
+    const pixelRatio = Math.min(dpr, Math.sqrt(8000000 / (cssVp.width * cssVp.height)));
+    const renderVp = page.getViewport({ scale: scale * pixelRatio });
 
     let st = pageState.get(n);
     if (!st) {
@@ -219,23 +224,24 @@ async function renderPage(n) {
     await tl.promise;
   } catch (err) {
     if (err && (err.name === 'RenderingCancelledException' || err.code)) return;
+    failedPages.add(n);
+    destroyPage(n);
     console.warn('Página ' + n + ':', err);
   } finally {
     pendingRender.delete(n);
-    pumpQueue();
   }
 }
 
 function pumpQueue() {
-  while (queueLen < MAX_CONCURRENT) {
+  while (!leaving && queueLen < MAX_CONCURRENT) {
     const [ws, we] = visibleWindow();
     let next = null;
     for (let n = ws + 1; n <= we + 1; n++) {
-      if (!pageState.has(n) && !pendingRender.has(n)) { next = n; break; }
+      if (!pageState.has(n) && !pendingRender.has(n) && !failedPages.has(n)) { next = n; break; }
     }
     if (next === null) break;
     queueLen++;
-    renderPage(next).finally(() => queueLen--);
+    renderPage(next).finally(() => { queueLen--; pumpQueue(); });
   }
 }
 
@@ -734,16 +740,18 @@ async function boot() {
     return;
   }
 
-  // capa de subrayado existente (sincronizada entre dispositivos)
   try {
-    const layer = await api('/api/annotations/' + encodeURIComponent(fileName));
-    highlights = Array.isArray(layer.highlights) ? layer.highlights : [];
-  } catch { highlights = []; }
-  btnExport.disabled = highlights.length === 0;
-  setSync('ok', 'Guardado ✓');
-
-  try {
-    pdfDoc = await pdfjsLib.getDocument({ isEvalSupported: false, url: '/files/' + encodeURIComponent(fileName) }).promise;
+    loadingTask = pdfjsLib.getDocument({ isEvalSupported: false, disableAutoFetch: true,
+      disableStream: true, url: '/files/' + encodeURIComponent(fileName) });
+    const annotations = api('/api/annotations/' + encodeURIComponent(fileName)).catch(() => null);
+    pdfDoc = await loadingTask.promise;
+    void annotations.then(layer => {
+      if (leaving) return;
+      highlights = Array.isArray(layer?.highlights) ? layer.highlights : [];
+      for (const n of pageState.keys()) repaintPage(n);
+      btnExport.disabled = highlights.length === 0;
+      setSync(layer ? 'ok' : 'error', layer ? 'Guardado ✓' : 'Anotaciones no disponibles');
+    });
     numPages = pdfDoc.numPages;
     pageTotal.textContent = '/ ' + numPages;
     pageInput.disabled = false;
@@ -753,7 +761,7 @@ async function boot() {
     const vp1 = p1.getViewport({ scale: 1 });
     unitWidth = vp1.width;
     unitHeight = vp1.height;
-    $('#pages-col .loading').remove();
+    $('#pages-col .loading')?.remove();
 
     currentPage = 1;
     pageInput.value = '1';
@@ -763,7 +771,11 @@ async function boot() {
     const t1 = thumbRefs.get(1);
     if (t1) t1.classList.add('active');
   } catch (e) {
-    pagesCol.innerHTML = '<div class="empty"><div class="big">⚠</div>No se pudo abrir «' + fileName + '»<br>' + e.message + '</div>';
+    if (leaving) return;
+    const error = document.createElement('p');
+    error.className = 'empty';
+    error.textContent = 'No se pudo abrir «' + fileName + '». ' + e.message;
+    pagesCol.replaceChildren(error);
     return;
   }
 
@@ -786,6 +798,7 @@ window.addEventListener('hashchange', () => location.reload());
 function connectEvents() {
   if (!window.EventSource) return;
   const es = new EventSource('/api/events');
+  window.addEventListener('pagehide', event => { if (!event.persisted) es.close(); });
   es.onmessage = async (ev) => {
     let data = {};
     try { data = JSON.parse(ev.data); } catch { return; }
@@ -809,3 +822,11 @@ function connectEvents() {
   };
 }
 connectEvents();
+
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  leaving = true;
+  thumbObserver?.disconnect();
+  for (const n of pageState.keys()) destroyPage(n);
+  void loadingTask?.destroy().catch(() => {});
+});
