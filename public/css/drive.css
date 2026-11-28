@@ -445,3 +445,9 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
   .item-card.is-selected { outline: 3px solid Highlight; }
   .sel-input:checked + .sel-box { forced-color-adjust: none; background: Highlight; }
 }
+
+.toolbar { row-gap: .75rem; }
+.toolbar .crumbs { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .toolbar > .crumbs { flex: 1 0 100%; }
+}
