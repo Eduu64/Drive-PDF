@@ -50,7 +50,7 @@ function causaEscritura(err) {
 for (const [nom, dir] of [['library', LIB_DIR], ['annotations', ANN_DIR]]) {
   try { fs.accessSync(dir, fs.constants.W_OK); }
   catch {
-    console.log(`  ⚠ AVISO: ${nom}/ NO es escribible por este usuario (uid ${process.getuid()}) — las escrituras fallarán`);
+    console.log(`  ⚠ AVISO: ${nom}/ NO es escribible por este usuario (uid ${process.getuid?.() ?? process.platform}) — las escrituras fallarán`);
   }
 }
 
@@ -589,7 +589,7 @@ if (require.main === module) {
     console.log('');
     console.log('  Mi Drive listo');
     console.log(`  Escuchando en el puerto ${PORT} (8080 y 8081 siguen libres)`);
-    console.log(`  Usuario:     uid ${process.getuid()}`);
+    console.log(`  Usuario:     uid ${process.getuid?.() ?? process.platform}`);
     console.log(`  Biblioteca:  ${LIB_DIR}`);
     console.log(`  Subrayados:  ${ANN_DIR}`);
     console.log(`  Token de escritura: ${TOKEN ? 'ACTIVADO' : 'desactivado (confianza LAN)'}`);

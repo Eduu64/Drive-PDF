@@ -451,3 +451,15 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 @media (max-width: 600px) {
   .toolbar > .crumbs { flex: 1 0 100%; }
 }
+
+.library-heading{font-size:clamp(1.8rem,4vw,3.2rem);line-height:1.08;letter-spacing:-.05em;margin:0 0 1.25rem;overflow-wrap:anywhere}
+.toolbar{padding-block:0 1rem;border-bottom:1px solid var(--border);margin-bottom:1.25rem}
+.topbar{background:#142438;color:#edf3ff}.topbar .brand,.topbar .icon-btn{color:#edf3ff}
+.sidebar-head{padding-block:1.25rem}.tools{gap:.5rem}
+@media(min-width:48em){.main{padding:clamp(1.5rem,3vw,3rem)}}
+
+.is-grid .item-card{border-radius:16px}
+.is-grid .item-preview{aspect-ratio:2.3;background:linear-gradient(120deg,var(--surface-2),var(--accent-soft))}
+.is-grid .item-preview .i{width:3.5rem;height:3.5rem}
+.topbar .brand .i{color:#a8ceff}
+@media(forced-colors:active){.topbar,.topbar .brand,.topbar .icon-btn{background:Canvas;color:CanvasText}}

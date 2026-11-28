@@ -743,7 +743,7 @@ async function boot() {
   setSync('ok', 'Guardado ✓');
 
   try {
-    pdfDoc = await pdfjsLib.getDocument({ url: '/files/' + encodeURIComponent(fileName) }).promise;
+    pdfDoc = await pdfjsLib.getDocument({ isEvalSupported: false, url: '/files/' + encodeURIComponent(fileName) }).promise;
     numPages = pdfDoc.numPages;
     pageTotal.textContent = '/ ' + numPages;
     pageInput.disabled = false;

@@ -310,3 +310,7 @@ input[type="color"].color-dot::-moz-color-swatch { border: var(--border-width-st
   .thumb.active { outline: 3px solid Highlight; }
   .page-wrap.delete-mode .hl-rect.deletable { outline-color: Highlight; }
 }
+
+.doc-title{font-size:clamp(1rem,2vw,1.35rem);letter-spacing:-.035em}
+.toolbar{gap:clamp(.25rem,1vw,.75rem)}
+@media(min-width:48em){.toolbar{align-self:center;max-width:100%;border:1px solid var(--toolbar-border);border-radius:16px;margin:.5rem auto}.topbar{padding-block:.65rem}}
