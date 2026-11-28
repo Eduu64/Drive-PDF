@@ -157,3 +157,6 @@ Mi-Drive/
 ├── Dockerfile             ← imagen de la app (Node, sin dependencias)
 └── docker-compose.yml     ← 2 servicios: proxy (único puerto) + app (red interna)
 ```
+
+## Integración Homelab
+Esta revisión requiere las redes internas y la imagen común creadas por Homelab. Consulta su README antes de desplegar. Los puertos web individuales ya no se publican.

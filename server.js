@@ -357,8 +357,9 @@ function uploadFile(req, res, rel) {
   ws.on('finish', () => {
     if (done) return;
     done = true;
-    fs.rename(tmp, abs, (err) => {
-      if (err) return sendJson(res, 500, { error: 'No se pudo finalizar la subida' + causaEscritura(err) });
+    fs.link(tmp, abs, (err) => {
+      fs.unlink(tmp, () => {});
+      if (err) return sendJson(res, err.code === 'EEXIST' ? 409 : 500, { error: 'No se pudo finalizar la subida' + causaEscritura(err) });
       broadcast('files', {});
       sendJson(res, 200, { ok: true, path: rel });
     });

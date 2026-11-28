@@ -1,5 +1,5 @@
 # Mi Drive — imagen mínima: Node + los archivos del proyecto. Sin build, sin npm install.
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 COPY server.js ./
