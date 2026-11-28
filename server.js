@@ -237,6 +237,7 @@ function servePdf(req, res, rel) {
         if (req.method === 'HEAD') return res.end();
         const s = fs.createReadStream(abs, { start, end });
         s.on('error', () => res.destroy());
+        res.once('close', () => s.destroy());
         return s.pipe(res);
       }
     }
@@ -244,6 +245,7 @@ function servePdf(req, res, rel) {
     if (req.method === 'HEAD') return res.end();
     const s = fs.createReadStream(abs);
     s.on('error', () => res.destroy());
+    res.once('close', () => s.destroy());
     s.pipe(res);
   });
 }
