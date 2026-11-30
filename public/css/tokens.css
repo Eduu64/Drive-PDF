@@ -671,3 +671,8 @@ body {
    }
    :root { --font-body: "NAS Sans", var(--font-sans); }
    ========================================================================== */
+
+/* Respeta las preferencias de movimiento también en la biblioteca. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
