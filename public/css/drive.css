@@ -463,3 +463,5 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 .is-grid .item-preview .i{width:3.5rem;height:3.5rem}
 .topbar .brand .i{color:#a8ceff}
 @media(forced-colors:active){.topbar,.topbar .brand,.topbar .icon-btn{background:Canvas;color:CanvasText}}
+
+@media(min-width:64em){:root{--sidebar-w:15rem}.topbar{padding:14px 24px}.sidebar{padding:20px 12px}.main{padding:28px clamp(24px,3vw,48px)}.library-heading{font-size:2.1rem}.items.is-grid{--cols-min:11rem;gap:16px}.item-card{border-radius:12px}.toolbar{margin-bottom:20px}}
