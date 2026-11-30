@@ -136,12 +136,21 @@ function validateLayer(layer) {
  * Eventos en tiempo real (SSE): Drive y visor se actualizan solos     *
  * ------------------------------------------------------------------ */
 const sseClients = new Set();
+function writeEvent(res, message) {
+  try {
+    if (res.write(message)) return;
+  } catch {
+    // El cliente ya no puede recibir eventos.
+  }
+  sseClients.delete(res);
+  res.destroy();
+}
 function broadcast(kind, data = {}) {
   const msg = `data: ${JSON.stringify({ kind, ...data })}\n\n`;
-  for (const res of sseClients) { try { res.write(msg); } catch { sseClients.delete(res); } }
+  for (const res of sseClients) writeEvent(res, msg);
 }
 setInterval(() => {
-  for (const res of sseClients) { try { res.write(': ping\n\n'); } catch { sseClients.delete(res); } }
+  for (const res of sseClients) writeEvent(res, ': ping\n\n');
 }, 25000).unref();
 
 /* ------------------------------------------------------------------ *
@@ -502,7 +511,7 @@ async function handle(req, res) {
     });
     res.write('retry: 3000\n\n');
     sseClients.add(res);
-    req.on('close', () => sseClients.delete(res));
+    res.once('close', () => sseClients.delete(res));
     return;
   }
 
