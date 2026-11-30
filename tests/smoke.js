@@ -48,6 +48,7 @@ const ok = (c, m) => { c ? pass++ : (fail++, console.log('  ✗ FALLA:', m)); if
   ok($('#crumbs li') && $('#crumbs [aria-current="page"]').textContent === 'Biblioteca', 'breadcrumb con aria-current');
   ok($('#tree a[aria-current="page"]').textContent === 'Biblioteca', 'árbol marca carpeta actual');
   ok(w.document.title === 'Mi Drive · Biblioteca', 'título de documento');
+  for (let i=0; i<40 && !$('#status').textContent.includes('2 carpetas'); i++) await sleep(25);
   ok($('#status').textContent.includes('2 carpetas') , 'anuncio en región viva: "' + $('#status').textContent + '"');
 
   console.log('— Selección —');
