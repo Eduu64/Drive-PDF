@@ -20,6 +20,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('stream');
 
 const PORT = parseInt(process.env.PORT || '8090', 10);
 const MAX_MB = parseInt(process.env.MAX_MB || '512', 10);
@@ -205,7 +206,7 @@ function serveStatic(req, res, urlPath) {
       'X-Content-Type-Options': 'nosniff',
     });
     if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(abs).pipe(res);
+    pipeline(fs.createReadStream(abs), res, () => {});
   });
 }
 
@@ -235,18 +236,12 @@ function servePdf(req, res, rel) {
         }
         res.writeHead(206, { ...base, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
         if (req.method === 'HEAD') return res.end();
-        const s = fs.createReadStream(abs, { start, end });
-        s.on('error', () => res.destroy());
-        res.once('close', () => s.destroy());
-        return s.pipe(res);
+        return pipeline(fs.createReadStream(abs, { start, end }), res, () => {});
       }
     }
     res.writeHead(200, { ...base, 'Content-Length': st.size });
     if (req.method === 'HEAD') return res.end();
-    const s = fs.createReadStream(abs);
-    s.on('error', () => res.destroy());
-    res.once('close', () => s.destroy());
-    s.pipe(res);
+    pipeline(fs.createReadStream(abs), res, () => {});
   });
 }
 
