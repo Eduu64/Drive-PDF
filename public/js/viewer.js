@@ -309,7 +309,7 @@ async function syncNow(isAutosave = false) {
       body: JSON.stringify({ highlights }),
     });
     dirty = false;
-    setSync('ok', 'Guardado ✓');
+    setSync('ok', 'Guardado');
     if (!isAutosave) toast('Subrayados sincronizados');
   } catch (e) {
     setSync('off', 'Sin guardar');
@@ -736,7 +736,7 @@ async function boot() {
 
   if (!fileName || fileName === '.pdf') {
     $('#doc-title').textContent = 'Sin documento';
-    pagesCol.innerHTML = '<div class="empty"><div class="big">📂</div>Abre un documento desde la app principal</div>';
+    pagesCol.innerHTML = '<div class="empty"><div class="big"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>Abre un documento desde la app principal</div>';
     return;
   }
 
@@ -750,7 +750,7 @@ async function boot() {
       highlights = Array.isArray(layer?.highlights) ? layer.highlights : [];
       for (const n of pageState.keys()) repaintPage(n);
       btnExport.disabled = highlights.length === 0;
-      setSync(layer ? 'ok' : 'error', layer ? 'Guardado ✓' : 'Anotaciones no disponibles');
+      setSync(layer ? 'ok' : 'error', layer ? 'Guardado' : 'Anotaciones no disponibles');
     });
     numPages = pdfDoc.numPages;
     pageTotal.textContent = '/ ' + numPages;
