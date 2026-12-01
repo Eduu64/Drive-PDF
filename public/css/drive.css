@@ -465,3 +465,10 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 @media(forced-colors:active){.topbar,.topbar .brand,.topbar .icon-btn{background:Canvas;color:CanvasText}}
 
 @media(min-width:64em){:root{--sidebar-w:15rem}.topbar{padding:14px 24px}.sidebar{padding:20px 12px}.main{padding:28px clamp(24px,3vw,48px)}.library-heading{font-size:2.1rem}.items.is-grid{--cols-min:11rem;gap:16px}.item-card{border-radius:12px}.toolbar{margin-bottom:20px}}
+
+.library-heading { letter-spacing: -.04em; text-wrap: balance; }
+.topbar .icon-btn:focus-visible { outline: 3px solid #a8ceff; outline-offset: 2px; }
+@media (pointer: coarse) { .topbar .icon-btn { min-width: 44px; min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .topbar .icon-btn { transition: background-color 150ms ease-out; }
+}
