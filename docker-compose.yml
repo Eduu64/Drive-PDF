@@ -2,7 +2,13 @@ services:
   mi-drive:
     build: .
     container_name: mi_drive
+    user: "1000:1000"
+    entrypoint: ["node", "server.js"]
+    cap_drop: [ALL]
+    pids_limit: 64
+    cpus: "1.0"
     environment:
+    - NASPDF_TOKEN=${NASPDF_TOKEN:-}
     - PORT=8090
     - MAX_MB=512
     volumes:
