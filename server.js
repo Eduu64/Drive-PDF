@@ -219,6 +219,32 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
+function serveRustPdf(req, res, rel) {
+  const headers = req.headers.range ? { range: req.headers.range } : {};
+  const request = http.request({
+    socketPath: process.env.PDF_READER_SOCKET,
+    path: '/read?path=' + encodeURIComponent(rel),
+    method: req.method,
+    headers,
+  }, (response) => {
+    const outgoing = { ...response.headers };
+    delete outgoing.connection;
+    delete outgoing['transfer-encoding'];
+    if (response.statusCode === 200 || response.statusCode === 206) {
+      outgoing['content-disposition'] = `inline; filename*=UTF-8''${encodeURIComponent(rel.split('/').pop())}`;
+    }
+    res.writeHead(response.statusCode, outgoing);
+    pipeline(response, res, () => {});
+  });
+  request.setTimeout(30000, () => request.destroy());
+  request.on('error', () => {
+    if (!res.headersSent) sendJson(res, 502, { error: 'Lector PDF no disponible' });
+    else res.destroy();
+  });
+  res.on('close', () => request.destroy());
+  request.end();
+}
+
 /* PDF original: streaming con soporte de Range */
 async function openLibraryPdf(rel) {
   const root = await fs.promises.realpath(LIB_DIR);
@@ -731,6 +757,7 @@ async function handle(req, res) {
     if (method !== 'GET' && method !== 'HEAD') return sendJson(res, 405, { error: 'Método no permitido' });
     const rel = safePath(m[1]);
     if (!rel) return sendJson(res, 400, { error: 'Ruta inválida' });
+    if (process.env.PDF_READER_SOCKET) return serveRustPdf(req, res, rel);
     return servePdf(req, res, rel);
   }
 

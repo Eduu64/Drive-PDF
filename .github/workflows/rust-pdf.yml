@@ -1,0 +1,24 @@
+name: Drive Rust reader
+on: [pull_request]
+permissions: {contents: read}
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cargo test --manifest-path rust-pdf/Cargo.toml
+          cargo build --manifest-path rust-pdf/Cargo.toml
+          docker build -t drive-pdf-reader:test rust-pdf
+          docker compose -f docker-compose.yml -f compose.rust-pdf.yml config --quiet
+          mkdir -p "$RUNNER_TEMP/drive-root"
+          printf abcde > "$RUNNER_TEMP/drive-root/sample.pdf"
+          printf outside > "$RUNNER_TEMP/outside.pdf"
+          ln -s "$RUNNER_TEMP/outside.pdf" "$RUNNER_TEMP/drive-root/outside.pdf"
+          LIB_DIR="$RUNNER_TEMP/drive-root" PDF_SOCKET="$RUNNER_TEMP/drive.sock" rust-pdf/target/debug/drive-pdf-reader &
+          reader=$!
+          trap 'kill "$reader"' EXIT
+          for i in 1 2 3 4 5; do test -S "$RUNNER_TEMP/drive.sock" && break; sleep 1; done
+          test "$(curl --unix-socket "$RUNNER_TEMP/drive.sock" -fsS -H 'Range: bytes=1-3' 'http://localhost/read?path=sample.pdf')" = bcd
+          curl --unix-socket "$RUNNER_TEMP/drive.sock" -fsSI 'http://localhost/read?path=sample.pdf' | grep -i 'content-length: 5'
+          test "$(curl --unix-socket "$RUNNER_TEMP/drive.sock" -so /dev/null -w '%{http_code}' 'http://localhost/read?path=outside.pdf')" = 404

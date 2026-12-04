@@ -1,0 +1,29 @@
+services:
+  mi-drive:
+    environment:
+      PDF_READER_SOCKET: /run/drive-pdf/reader.sock
+    volumes:
+      - drive-reader:/run/drive-pdf:ro
+    depends_on:
+      drive-reader:
+        condition: service_healthy
+  drive-reader:
+    build: ./rust-pdf
+    network_mode: none
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ./library:/library:ro
+      - drive-reader:/run/drive-pdf
+    healthcheck:
+      test: ["CMD", "test", "-S", "/run/drive-pdf/reader.sock"]
+      interval: 3s
+      timeout: 2s
+      retries: 5
+volumes:
+  drive-reader: {}
