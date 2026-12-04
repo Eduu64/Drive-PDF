@@ -15,3 +15,7 @@ Para ensayar la restauración, desde el directorio de una copia de confianza eje
 Las subidas y movimientos verifican los directorios de destino y conservan la protección ante colisiones. Mantén library y annotations en volúmenes separados, cada uno en un solo sistema de archivos. Después de actualizar, prueba una subida, un cambio de nombre con anotaciones y un movimiento a otra carpeta desde el visor.
 
 Las operaciones de carpeta y la lectura de anotaciones también pasan por directorios confinados. El servidor limita la lectura a capas del tamaño admitido por el editor. Tras actualizar, comprueba creación y borrado de carpetas vacías y reapertura de anotaciones existentes.
+
+## Lector PDF opcional en Rust
+
+Para pruebas, ejecuta `docker compose -f docker-compose.yml -f compose.rust-pdf.yml up -d --build`. El proceso Rust corre sin red, recibe solo lecturas de PDF por socket Unix y tiene la biblioteca montada en solo lectura. El visor, el control de acceso, las escrituras y las anotaciones siguen pasando por el backend actual. Prueba abrir un documento grande, el cambio de página y las anotaciones. Para volver al modo anterior, levanta el Compose base y detén luego el lector opcional. Conserva los volúmenes de datos.
