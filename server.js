@@ -220,10 +220,36 @@ function serveStatic(req, res, urlPath) {
 }
 
 /* PDF original: streaming con soporte de Range */
-function servePdf(req, res, rel) {
-  const abs = libAbs(rel);
-  fs.stat(abs, (err, st) => {
-    if (err || !st.isFile()) return sendJson(res, 404, { error: 'PDF no encontrado' });
+async function openLibraryPdf(rel) {
+  const root = await fs.promises.realpath(LIB_DIR);
+  const target = await fs.promises.realpath(libAbs(rel));
+  if (!target.startsWith(root + path.sep)) throw new Error('PDF fuera de biblioteca');
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+  const file = await fs.promises.open(target, flags);
+  try {
+    if (process.platform === 'linux') {
+      const actual = await fs.promises.realpath('/proc/self/fd/' + file.fd);
+      if (!actual.startsWith(root + path.sep)) throw new Error('PDF fuera de biblioteca');
+    }
+    const stat = await file.stat();
+    if (!stat.isFile()) throw new Error('PDF no es un archivo regular');
+    return { file, stat };
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
+}
+
+async function servePdf(req, res, rel) {
+  let opened;
+  try {
+    opened = await openLibraryPdf(rel);
+  } catch {
+    return sendJson(res, 404, { error: 'PDF no encontrado' });
+  }
+  const { file, stat: st } = opened;
+  let streaming = false;
+  try {
     const name = rel.split('/').pop();
     const base = {
       'Content-Type': 'application/pdf',
@@ -245,13 +271,17 @@ function servePdf(req, res, rel) {
         }
         res.writeHead(206, { ...base, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
         if (req.method === 'HEAD') return res.end();
-        return pipeline(fs.createReadStream(abs, { start, end }), res, () => {});
+        streaming = true;
+        return pipeline(file.createReadStream({ start, end }), res, () => {});
       }
     }
     res.writeHead(200, { ...base, 'Content-Length': st.size });
     if (req.method === 'HEAD') return res.end();
-    pipeline(fs.createReadStream(abs), res, () => {});
-  });
+    streaming = true;
+    pipeline(file.createReadStream(), res, () => {});
+  } finally {
+    if (!streaming) await file.close();
+  }
 }
 
 /* ------------------------------------------------------------------ *
