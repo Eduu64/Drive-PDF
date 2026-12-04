@@ -18,6 +18,7 @@
 'use strict';
 
 const http = require('http');
+const { timingSafeEqual } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 const { pipeline } = require('stream');
@@ -166,8 +167,11 @@ function sendJson(res, code, obj) {
 }
 
 function authed(req) {
-  if (!TOKEN) return true; // sin token configurado: confianza LAN (comportamiento por defecto)
-  return req.headers['x-naspdf-token'] === TOKEN;
+  const supplied = req.headers['x-naspdf-token'];
+  if (!TOKEN || typeof supplied !== 'string') return false;
+  const expected = Buffer.from(TOKEN);
+  const received = Buffer.from(supplied);
+  return expected.length === received.length && timingSafeEqual(expected, received);
 }
 
 function readJson(req, res, limit, cb) {
@@ -709,7 +713,10 @@ async function handle(req, res) {
 
   // ---- API (escrituras protegidas si NASPDF_TOKEN está definido) ----
   if (p.startsWith('/api/')) {
-    if (method !== 'GET' && !authed(req)) return sendJson(res, 401, { error: 'Token de escritura requerido' });
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (!TOKEN) return sendJson(res, 403, { error: 'Biblioteca en modo lectura. Configura NASPDF_TOKEN en el servidor.' });
+      if (!authed(req)) return sendJson(res, 401, { error: 'Token de escritura requerido' });
+    }
 
     if (p === '/api/files' && method === 'GET') {
       const rel = safePath(url.searchParams.get('path') || '', { mustPdf: false, allowRoot: true });

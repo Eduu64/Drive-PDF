@@ -6,12 +6,17 @@ const path = require('node:path');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'drive-writes-'));
   process.env.LIB_DIR = path.join(dir,'library');
   process.env.ANN_DIR = path.join(dir,'annotations');
+  process.env.NASPDF_TOKEN = 'fixture-drive-token';
   const {server} = require('../server.js');
-  const request = (url, options) => fetch('http://127.0.0.1:' + server.address().port + url, options);
+  const request = (url, options = {}) => fetch('http://127.0.0.1:' + server.address().port + url, {
+    ...options, headers: {'X-NASPDF-Token':process.env.NASPDF_TOKEN, ...options.headers},
+  });
   const upload = (name, body) => request('/api/files?path=' + encodeURIComponent(name), {method:'POST',headers:{'Content-Type':'application/pdf'},body});
   const move = (from,to) => request('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to})});
   try {
     await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    assert.equal((await request('/api/files?path=reject.pdf',{method:'POST',headers:{'X-NASPDF-Token':'wrong'},body:'sample'})).status,401);
+    await assert.rejects(fs.access(path.join(process.env.LIB_DIR,'reject.pdf')));
     assert.equal((await upload('a.pdf','sample')).status,200);
     assert.equal((await upload('a.pdf','other')).status,409);
     assert.equal(await fs.readFile(path.join(process.env.LIB_DIR,'a.pdf'),'utf8'),'sample');
