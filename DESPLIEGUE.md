@@ -5,3 +5,9 @@ Arranca primero Homelab para crear la red homelab_drive. Desde este repositorio 
 Abre Drive-PDF desde el portal. Prueba listado, búsqueda, subida de un PDF, apertura y guardado de anotaciones. Los contenedores actuales usan Node.js. La migración a Rust y el confinamiento completo de aperturas siguen pendientes.
 
 La descarga PDF verifica el confinamiento en la biblioteca y conserva el soporte de peticiones Range. En Linux comprueba también la ubicación del descriptor abierto. El guardado y borrado de anotaciones comprueban su directorio. En Linux lo abren mediante descriptores y rechazan enlaces simbólicos en los directorios. Prueba guardar, reabrir y borrar una anotación después de actualizar. Las demás operaciones de escritura conservan su implementación anterior.
+
+## Copia y restauración de prueba
+
+Desde Drive-PDF, ejecuta `./backup.sh /ruta/de/copias` en el servidor Linux. Usa un disco o destino al que el contenedor carezca de acceso. El script detiene temporalmente el servicio si estaba en ejecución, copia biblioteca y anotaciones juntas y lo vuelve a arrancar. Comprueba el archivo con gzip y genera SHA256SUMS. Guarda otra copia fuera del host.
+
+Para ensayar la restauración, desde el directorio de una copia de confianza ejecuta `sha256sum -c SHA256SUMS`. Extrae con `tar -xzf drive-pdf.tar.gz -C /ruta/vacia/de/prueba`, y comprueba un PDF y su anotación antes de plantear un cambio en el volumen activo. Las copias no se eliminan automáticamente.

@@ -1,0 +1,31 @@
+name: Drive backup
+on: [pull_request, push]
+permissions: {contents: read}
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eu
+          sh -n backup.sh
+          mkdir -p library annotations "$RUNNER_TEMP/drive-bin" "$RUNNER_TEMP/drive-restore"
+          printf '%s' sample > library/sample.pdf
+          printf '%s' '{"highlights":[]}' > annotations/sample.pdf.json
+          cat > "$RUNNER_TEMP/drive-bin/docker" <<'STUB'
+          #!/bin/sh
+          case "$2" in
+            ps) printf '%s\n' fake-container ;;
+            stop|start) printf '%s\n' "$2" >> "$RUNNER_TEMP/drive-actions" ;;
+            *) exit 2 ;;
+          esac
+          STUB
+          chmod +x "$RUNNER_TEMP/drive-bin/docker"
+          export PATH="$RUNNER_TEMP/drive-bin:$PATH"
+          backup=$(./backup.sh "$RUNNER_TEMP/drive-backups")
+          test "$(cat "$RUNNER_TEMP/drive-actions")" = "$(printf 'stop\nstart')"
+          (cd "$backup" && sha256sum -c SHA256SUMS)
+          tar -xzf "$backup/drive-pdf.tar.gz" -C "$RUNNER_TEMP/drive-restore"
+          cmp library/sample.pdf "$RUNNER_TEMP/drive-restore/library/sample.pdf"
+          cmp annotations/sample.pdf.json "$RUNNER_TEMP/drive-restore/annotations/sample.pdf.json"
+          if ./backup.sh library; then exit 1; fi
