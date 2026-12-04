@@ -278,8 +278,11 @@ input[type="color"].color-dot::-moz-color-swatch { border: var(--border-width-st
   .viewer-body { flex-direction: row; }
   .thumbs-drawer {
     position: static; z-index: auto; flex: none; width: var(--thumbs-w); padding: 0;
+    align-self: flex-start; max-block-size: 100%;
     box-shadow: none; transform: none; visibility: visible; transition: none;
-    border-inline-end: var(--border-width) solid var(--border);
+    border: var(--border-width) solid var(--border);
+    border-inline-start: 0; border-block-start: 0;
+    border-end-end-radius: var(--radius-md);
   }
   .drawer-head, .scrim { display: none; }
   .pages-scroll { padding-inline: var(--page-gap); }
