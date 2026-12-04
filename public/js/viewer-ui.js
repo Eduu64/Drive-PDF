@@ -15,6 +15,12 @@
   const toggleBtn = byId('thumbs-btn'), closeBtn = byId('thumbs-close');
   const main = $('.viewer-main'), toolbar = byId('toolbar'), pages = byId('pages-scroll');
 
+  // El fragmento identifica el PDF. El salto de teclado enfoca sin cambiarlo.
+  $('.skip-link')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    pages.focus();
+  });
+
   $$('[data-ic]').forEach((n) => { n.innerHTML = IC[n.dataset.ic] || ''; });
 
   /* ---------- 1 · cajón de miniaturas ---------- */

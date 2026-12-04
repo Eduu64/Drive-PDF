@@ -472,3 +472,7 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 @media (prefers-reduced-motion: no-preference) {
   .topbar .icon-btn { transition: background-color 150ms ease-out; }
 }
+.library-heading{font-size:clamp(1.7rem,3.7vw,2.75rem);line-height:1.1;letter-spacing:-.03em}
+.crumbs{scroll-padding-inline:var(--space-3)}
+.dialog{max-block-size:calc(100dvh - 2rem);overflow:auto}
+.dialog :focus-visible{scroll-margin-block:var(--space-3)}

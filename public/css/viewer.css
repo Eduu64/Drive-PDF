@@ -315,4 +315,13 @@ input[type="color"].color-dot::-moz-color-swatch { border: var(--border-width-st
 .toolbar{gap:clamp(.25rem,1vw,.75rem)}
 @media(min-width:48em){.toolbar{align-self:center;max-width:100%;border:1px solid var(--toolbar-border);border-radius:16px;margin:.5rem auto}.topbar{padding-block:.65rem}}
 
+.pages-scroll{scroll-padding-block:var(--space-4)}
+.pages-scroll:focus-visible{outline-offset:-4px}
+.toolbar{scroll-padding-inline:var(--space-3)}
+.toolbar :focus-visible{outline-offset:1px}
+@media(max-width:47.99em){
+  .toolbar{padding-inline:var(--space-3);scrollbar-width:thin}
+  .toolbar::-webkit-scrollbar{display:block;height:.375rem}
+}
+
 .ui-icon { display: inline-block; flex: none; inline-size: 1.15em; block-size: 1.15em; vertical-align: -.2em; }
