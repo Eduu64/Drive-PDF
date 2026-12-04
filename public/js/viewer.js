@@ -86,7 +86,15 @@ let editingPageInput = false;
 
 let highlights = [];               // [{id, page, rects:[{x,y,width,height}], color, opacity}]
 const highlightPanel = $('#highlight-panel');
-if (EDIT) highlightPanel.open = matchMedia('(min-width: 64em)').matches;
+const highlightToggle = $('#highlight-toggle');
+function toggleHighlightPanel(open) {
+  const label = open ? 'Ocultar panel de subrayados' : 'Mostrar panel de subrayados';
+  highlightPanel.hidden = !open;
+  highlightToggle.setAttribute('aria-expanded', String(open));
+  highlightToggle.setAttribute('aria-label', label);
+  highlightToggle.title = label;
+}
+highlightToggle.addEventListener('click', () => toggleHighlightPanel(highlightPanel.hidden));
 
 function renderHighlightIndex() {
   if (!EDIT) return;
@@ -108,7 +116,7 @@ function renderHighlightIndex() {
   });
   list.replaceChildren(...entries);
   $('#highlights-empty').hidden = counts.size > 0;
-  if (focusedPage) (list.querySelector(`[data-page="${focusedPage}"]`) || highlightPanel.querySelector('summary')).focus();
+  if (focusedPage) (list.querySelector(`[data-page="${focusedPage}"]`) || highlightToggle).focus();
 }
 let dirty = false;
 let saving = false;
@@ -659,6 +667,14 @@ function scrollToPage(n) {
   const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   scrollEl.scrollTo({ top: (clamped - 1) * rowHeight(), behavior });
 }
+const previousPage = $('#page-prev');
+const nextPage = $('#page-next');
+function updatePageControls() {
+  previousPage.disabled = currentPage <= 1;
+  nextPage.disabled = currentPage >= numPages;
+}
+previousPage.addEventListener('click', () => scrollToPage(currentPage - 1));
+nextPage.addEventListener('click', () => scrollToPage(currentPage + 1));
 
 $('#page-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -699,6 +715,7 @@ scrollEl.addEventListener('scroll', () => {
       ? Math.min(numPages, Math.max(1, Math.floor(scrollTop / rowHeight()) + 1))
       : 1;
     if (prev !== currentPage) {
+      updatePageControls();
       if (!editingPageInput) pageInput.value = String(currentPage);
       const active = thumbRefs.get(currentPage);
       const old = thumbRefs.get(prev);
@@ -772,7 +789,6 @@ async function boot() {
       disableStream: true, url: '/files/' + encodeURIComponent(fileName) });
     const annotations = api('/api/annotations/' + encodeURIComponent(fileName)).catch(() => null);
     pdfDoc = await loadingTask.promise;
-    if (EDIT) highlightPanel.hidden = false;
     void annotations.then(layer => {
       if (leaving) return;
       highlights = Array.isArray(layer?.highlights) ? layer.highlights : [];
@@ -794,6 +810,11 @@ async function boot() {
 
     currentPage = 1;
     pageInput.value = '1';
+    updatePageControls();
+    if (EDIT) {
+      highlightToggle.disabled = false;
+      toggleHighlightPanel(matchMedia('(min-width: 64em)').matches);
+    }
     layoutPlaceholders();
     renderWindow();
     buildThumbs();

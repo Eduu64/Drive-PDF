@@ -48,8 +48,14 @@ async function run(label, desktop) {
   ok($('#back-btn').innerHTML.includes('<svg') && $('#ic-pen').innerHTML.includes('<svg') && $('#zoom-in').innerHTML.includes('<svg'), 'viewer.js inyectó los iconos en back-btn, ic-* y zoom');
   ok($('#page-total').textContent === '/ 3' && !$('#page-input').disabled, 'documento cargado: ' + $('#page-total').textContent);
   ok(!$('#pages-col .loading'), 'viewer.js retiró el .loading inicial');
-  ok(!$('#highlight-panel').hidden && $('#highlights-empty').hidden, 'índice de subrayados visible al cargar el PDF');
+  const highlightToggle = $('#highlight-toggle');
+  ok($('#highlight-panel').hidden && !highlightToggle.disabled, 'índice disponible al cargar el PDF');
+  highlightToggle.click();
+  ok(!$('#highlight-panel').hidden && highlightToggle.getAttribute('aria-expanded') === 'true' && $('#highlights-empty').hidden, 'se muestra el índice de subrayados');
   ok($$('#highlights-by-page button').map(b => b.textContent).join('; ') === 'Página 1 · 1; Página 2 · 2', 'subrayados agrupados y ordenados por página');
+  highlightToggle.click();
+  ok($('#highlight-panel').hidden && highlightToggle.getAttribute('aria-expanded') === 'false', 'el índice se oculta sin quitar las herramientas');
+  ok($('#page-prev').disabled && !$('#page-next').disabled && $('.topbar').contains($('#zoom-in')), 'navegación y zoom en la barra superior');
   ok($('#sync-badge').classList.contains('sync-badge') && $('#sync-badge').classList.contains('ok') && $('#sync-badge').getAttribute('role') === 'status', 'sync-badge: clases del JS + role=status');
   ok(w.getComputedStyle(w.document.documentElement).colorScheme !== undefined && w.document.documentElement.dataset.theme, 'tema fijado antes de pintar: data-theme=' + w.document.documentElement.dataset.theme);
 

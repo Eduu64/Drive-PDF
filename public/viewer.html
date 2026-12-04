@@ -29,11 +29,20 @@
 
       <h1 id="doc-title" class="doc-title"></h1>
 
-      <form class="page-form" id="page-form" aria-label="Ir a una página">
-        <input type="number" id="page-input" min="1" value="1" inputmode="numeric"
-               aria-label="Número de página" title="Ir a la página…" disabled>
-        <span class="total" id="page-total">/ 0</span>
-      </form>
+      <div class="document-controls">
+        <form class="page-form" id="page-form" aria-label="Ir a una página">
+          <button type="button" class="icon-btn page-step" id="page-prev" aria-label="Página anterior" disabled><span data-ic="chev"></span></button>
+          <input type="number" id="page-input" min="1" value="1" inputmode="numeric"
+                 aria-label="Número de página" title="Ir a la página…" disabled>
+          <span class="total" id="page-total">/ 0</span>
+          <button type="button" class="icon-btn page-step" id="page-next" aria-label="Página siguiente" disabled><span data-ic="chev"></span></button>
+        </form>
+        <div class="header-zoom" role="group" aria-label="Zoom">
+          <button type="button" id="zoom-out" class="icon-btn" aria-label="Alejar" title="Menos zoom"></button>
+          <span class="pct" id="zoom-pct" role="status" aria-live="polite">120%</span>
+          <button type="button" id="zoom-in" class="icon-btn" aria-label="Acercar" title="Más zoom"></button>
+        </div>
+      </div>
 
       <div id="pomo-pill" class="pomo-pill" role="group" aria-label="Pomodoro">
         <button type="button" id="btn-pomo" class="pomo-btn" aria-pressed="false"
@@ -75,18 +84,13 @@
             </div>
           </div>
         </div>
-        <div class="zoom-pill" role="group" aria-label="Zoom">
-          <button type="button" id="zoom-out" class="icon-btn" aria-label="Alejar" title="Menos zoom"></button>
-          <span class="pct" id="zoom-pct" role="status" aria-live="polite">120%</span>
-          <button type="button" id="zoom-in" class="icon-btn" aria-label="Acercar" title="Más zoom"></button>
-        </div>
       </main>
 
-      <details class="highlight-panel" id="highlight-panel" hidden>
-        <summary>Subrayados</summary>
+      <aside class="highlight-panel" id="highlight-panel" aria-labelledby="highlight-heading" hidden>
+        <h2 id="highlight-heading">Subrayados</h2>
         <p id="highlights-empty">Todavía no hay subrayados.</p>
         <ul id="highlights-by-page" aria-label="Páginas con subrayados"></ul>
-      </details>
+      </aside>
 
       <!-- ===== Herramientas: barra inferior en móvil, columna derecha en ≥48em =====
            (role="group" y no "toolbar": viewer.js usa las flechas para cambiar de página,
@@ -111,6 +115,10 @@
         <button type="button" class="tool" id="btn-undo" disabled
                 aria-label="Deshacer" aria-keyshortcuts="Control+Z" title="Deshacer (Ctrl+Z)">
           <span id="ic-undo"></span>
+        </button>
+        <button type="button" class="tool" id="highlight-toggle" aria-controls="highlight-panel"
+                aria-expanded="false" aria-label="Mostrar panel de subrayados" title="Mostrar panel de subrayados" disabled>
+          <span data-ic="list"></span>
         </button>
 
         <div class="tool-sep" aria-hidden="true"></div>
