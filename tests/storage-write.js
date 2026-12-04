@@ -1,0 +1,39 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+(async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'drive-writes-'));
+  process.env.LIB_DIR = path.join(dir,'library');
+  process.env.ANN_DIR = path.join(dir,'annotations');
+  const {server} = require('../server.js');
+  const request = (url, options) => fetch('http://127.0.0.1:' + server.address().port + url, options);
+  const upload = (name, body) => request('/api/files?path=' + encodeURIComponent(name), {method:'POST',headers:{'Content-Type':'application/pdf'},body});
+  const move = (from,to) => request('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from,to})});
+  try {
+    await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+    assert.equal((await upload('a.pdf','sample')).status,200);
+    assert.equal((await upload('a.pdf','other')).status,409);
+    assert.equal(await fs.readFile(path.join(process.env.LIB_DIR,'a.pdf'),'utf8'),'sample');
+    await fs.writeFile(path.join(process.env.ANN_DIR,'a.pdf.json'),'{"highlights":[]}');
+    assert.equal((await upload('existing.pdf','keep')).status,200);
+    assert.equal((await move('a.pdf','existing.pdf')).status,409);
+    assert.equal((await move('a.pdf','nested/b.pdf')).status,200);
+    assert.equal(await fs.readFile(path.join(process.env.LIB_DIR,'nested/b.pdf'),'utf8'),'sample');
+    assert.equal(await fs.readFile(path.join(process.env.ANN_DIR,'nested/b.pdf.json'),'utf8'),'{"highlights":[]}');
+    await assert.rejects(fs.access(path.join(process.env.LIB_DIR,'a.pdf')));
+    await assert.rejects(fs.access(path.join(process.env.ANN_DIR,'a.pdf.json')));
+    if (process.platform === 'linux') {
+      await fs.symlink(dir,path.join(process.env.LIB_DIR,'outside'));
+      assert.notEqual((await upload('outside/new.pdf','sample')).status,200);
+      await assert.rejects(fs.access(path.join(dir,'new.pdf')));
+      assert.notEqual((await move('nested/b.pdf','outside/new.pdf')).status,200);
+      assert.equal(await fs.readFile(path.join(process.env.LIB_DIR,'nested/b.pdf'),'utf8'),'sample');
+    }
+    console.log('Subida, colisiones, traslado de anotaciones y confinamiento: OK');
+  } finally {
+    server.close();
+    await fs.rm(dir,{recursive:true,force:true});
+    process.exitCode = 0;
+  }
+})().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

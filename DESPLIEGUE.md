@@ -11,3 +11,5 @@ La descarga PDF verifica el confinamiento en la biblioteca y conserva el soporte
 Desde Drive-PDF, ejecuta `./backup.sh /ruta/de/copias` en el servidor Linux. Usa un disco o destino al que el contenedor carezca de acceso. El script detiene temporalmente el servicio si estaba en ejecución, copia biblioteca y anotaciones juntas y lo vuelve a arrancar. Comprueba el archivo con gzip y genera SHA256SUMS. Guarda otra copia fuera del host.
 
 Para ensayar la restauración, desde el directorio de una copia de confianza ejecuta `sha256sum -c SHA256SUMS`. Extrae con `tar -xzf drive-pdf.tar.gz -C /ruta/vacia/de/prueba`, y comprueba un PDF y su anotación antes de plantear un cambio en el volumen activo. Las copias no se eliminan automáticamente.
+
+Las subidas y movimientos verifican los directorios de destino y conservan la protección ante colisiones. Mantén library y annotations en volúmenes separados, cada uno en un solo sistema de archivos. Después de actualizar, prueba una subida, un cambio de nombre con anotaciones y un movimiento a otra carpeta desde el visor.
