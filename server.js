@@ -372,41 +372,47 @@ async function allFolders() {
   return out;
 }
 
-function uploadFile(req, res, rel) {
-  const abs = libAbs(rel);
-  if (fs.existsSync(abs)) return sendJson(res, 409, { error: 'Ya existe un PDF con ese nombre aquí', exists: true });
+async function uploadFile(req, res, rel) {
+  const announced = Number(req.headers['content-length'] || 0);
+  if (announced > MAX_UPLOAD) return sendJson(res, 413, { error: `El archivo supera el límite de ${MAX_MB} MB` });
 
-  const cl = parseInt(req.headers['content-length'] || '0', 10);
-  if (cl > MAX_UPLOAD) return sendJson(res, 413, { error: `El archivo supera el límite de ${MAX_MB} MB` });
-
-  const tmp = abs + '.part-' + process.pid + '-' + Math.random().toString(36).slice(2, 8);
-  const ws = fs.createWriteStream(tmp);
-  let size = 0;
-  let done = false;
-  const cleanup = () => { ws.destroy(); fs.unlink(tmp, () => {}); };
-
-  req.on('data', (chunk) => {
-    size += chunk.length;
-    if (size > MAX_UPLOAD) {
-      if (!done) { done = true; cleanup(); try { res.writeHead(413, {'Content-Type':'application/json'}); res.end(JSON.stringify({ error: `Supera ${MAX_MB} MB` })); } catch {} }
-      req.destroy();
-    }
-  });
-  req.on('aborted', () => { if (!done) { done = true; cleanup(); } });
-  req.on('error', () => { if (!done) { done = true; cleanup(); } });
-  ws.on('error', (err) => { if (!done) { done = true; cleanup(); try { res.writeHead(500, {'Content-Type':'application/json'}); res.end(JSON.stringify({ error: 'Error al escribir' + causaEscritura(err) })); } catch {} } });
-
-  req.pipe(ws);
-  ws.on('finish', () => {
-    if (done) return;
-    done = true;
-    fs.link(tmp, abs, (err) => {
-      fs.unlink(tmp, () => {});
-      if (err) return sendJson(res, err.code === 'EEXIST' ? 409 : 500, { error: 'No se pudo finalizar la subida' + causaEscritura(err) });
-      broadcast('files', {});
-      sendJson(res, 200, { ok: true, path: rel });
+  try {
+    return await withStorageParent(LIB_DIR, rel, false, async (parent, name) => {
+      const target = path.join(parent, name);
+      try {
+        await fs.promises.lstat(target);
+        return sendJson(res, 409, { error: 'Ya existe un PDF con ese nombre aquí', exists: true });
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      const temporary = path.join(parent, '.upload-' + require('node:crypto').randomUUID());
+      const file = await fs.promises.open(temporary, 'wx', 0o644);
+      try {
+        let size = 0;
+        try {
+          for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+            size += chunk.length;
+            if (size > MAX_UPLOAD) {
+              req.resume();
+              return sendJson(res, 413, { error: `Supera ${MAX_MB} MB` });
+            }
+            await file.writeFile(chunk);
+          }
+        } finally {
+          await file.close();
+        }
+        await fs.promises.link(temporary, target);
+        broadcast('files', {});
+        return sendJson(res, 200, { ok: true, path: rel });
+      } finally {
+        await fs.promises.unlink(temporary).catch(() => {});
+      }
     });
-  });
+  } catch (error) {
+    if (res.destroyed || req.aborted) return;
+    if (error.code === 'EEXIST') return sendJson(res, 409, { error: 'Ya existe un PDF con ese nombre aquí', exists: true });
+    return sendJson(res, error.code === 'ENOENT' ? 404 : 500, { error: 'No se pudo guardar el archivo' + causaEscritura(error) });
+  }
 }
 
 async function deleteFile(res, rel) {
@@ -551,25 +557,67 @@ function deleteFolder(res, rel) {
 }
 
 /* mover / renombrar PDF (su capa de subrayado viaja con él) */
-function moveFile(req, res, body) {
-  const from = safePath(body.from);
-  const to = safePath(body.to);
-  if (!from || !to) return sendJson(res, 400, { error: 'Ruta inválida' });
-  const src = libAbs(from), dst = libAbs(to);
-  if (src === dst) return sendJson(res, 400, { error: 'Origen y destino coinciden' });
-  if (fs.existsSync(dst)) return sendJson(res, 409, { error: 'Ya existe un archivo con ese nombre en el destino' });
+// Reserve destinations without replacing an existing PDF or annotation.
+async function linkRegular(source, destination) {
+  if (!(await fs.promises.lstat(source)).isFile()) {
+    throw Object.assign(new Error('No es un archivo regular'), { code: 'EINVAL' });
+  }
+  await fs.promises.link(source, destination);
+}
 
-  fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.rename(src, dst, (err) => {
-    if (err) return sendJson(res, 404, { error: 'No se pudo mover (¿existe el origen?)' });
-    const aFrom = annAbs(from), aTo = annAbs(to);
-    if (fs.existsSync(aFrom)) {
-      fs.mkdirSync(path.dirname(aTo), { recursive: true });
-      fs.renameSync(aFrom, aTo);
-    }
+async function linkMovedAnnotation(from, to) {
+  try {
+    return await withStorageParent(ANN_DIR, from + '.json', false, async (srcDir, srcName) => {
+      const source = path.join(srcDir, srcName);
+      try { await fs.promises.lstat(source); }
+      catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+      await withStorageParent(ANN_DIR, to + '.json', true, (dstDir, dstName) =>
+        linkRegular(source, path.join(dstDir, dstName)));
+      return true;
+    });
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function unlinkAnnotationName(rel) {
+  await withStorageParent(ANN_DIR, rel + '.json', false,
+    (directory, name) => fs.promises.unlink(path.join(directory, name)));
+}
+
+let moving = false;
+async function moveFile(req, res, body) {
+  const from = safePath(body?.from);
+  const to = safePath(body?.to);
+  if (!from || !to || from === to) return sendJson(res, 400, { error: 'Origen o destino inválido' });
+  if (moving) return sendJson(res, 503, { error: 'Hay otro movimiento en curso. Reintenta en unos segundos.' });
+  moving = true;
+  try {
+    await withStorageParent(LIB_DIR, from, false, (srcDir, srcName) =>
+      withStorageParent(LIB_DIR, to, true, async (dstDir, dstName) => {
+        const source = path.join(srcDir, srcName);
+        const destination = path.join(dstDir, dstName);
+        await linkRegular(source, destination);
+        let annotationLinked = false;
+        try {
+          annotationLinked = await linkMovedAnnotation(from, to);
+          await fs.promises.unlink(source);
+        } catch (error) {
+          if (annotationLinked) await unlinkAnnotationName(to).catch(e => console.error('Retirada de anotación:', e.code));
+          await fs.promises.unlink(destination).catch(e => console.error('Retirada de PDF:', e.code));
+          throw error;
+        }
+        if (annotationLinked) await unlinkAnnotationName(from).catch(e => console.error('Retirada de anotación:', e.code));
+      }));
     broadcast('files', {});
-    sendJson(res, 200, { ok: true, from, to });
-  });
+    return sendJson(res, 200, { ok: true, from, to });
+  } catch (error) {
+    const status = error.code === 'EEXIST' ? 409 : error.code === 'ENOENT' ? 404 : 500;
+    return sendJson(res, status, { error: status === 409 ? 'El destino ya está ocupado' : 'No se pudo mover el PDF' });
+  } finally {
+    moving = false;
+  }
 }
 
 /* ------------------------------------------------------------------ *
