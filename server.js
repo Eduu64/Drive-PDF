@@ -292,43 +292,50 @@ function listFolder(res, rel) {
   });
 }
 
-/* búsqueda global (recursiva; árbol pequeño → síncrono es simple y barato) */
-function searchLib(res, q) {
+/* Los recorridos ceden el hilo mientras esperan al disco. */
+let activeSearches = 0;
+async function searchLib(res, q) {
   q = String(q || '').trim().toLowerCase();
   if (!q) return sendJson(res, 200, { files: [] });
-  const out = [];
-  (function walk(rel, depth) {
-    const abs = rel ? libAbs(rel) : LIB_DIR;
-    let entries;
-    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (e.isDirectory() && !e.name.startsWith('.') && depth < MAX_DEPTH) walk(rel ? rel + '/' + e.name : e.name, depth + 1);
-      else if (e.isFile() && /\.pdf$/i.test(e.name) && e.name.toLowerCase().includes(q)) {
-        const child = rel ? rel + '/' + e.name : e.name;
-        let st = null;
-        try { st = fs.statSync(path.join(abs, e.name)); } catch {}
-        if (!st) continue;
-        const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
-        try { item.highlights = JSON.parse(fs.readFileSync(annAbs(child), 'utf8')).highlights.length; } catch {}
-        out.push(item);
+  if (activeSearches >= 2) return sendJson(res, 503, { error: 'Hay búsquedas en curso. Reintenta en unos segundos.' });
+  activeSearches++;
+  try {
+    const out = [];
+    await (async function walk(rel, depth) {
+      const abs = rel ? libAbs(rel) : LIB_DIR;
+      let entries;
+      try { entries = await fs.promises.readdir(abs, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (e.isDirectory() && !e.name.startsWith('.') && depth < MAX_DEPTH) await walk(rel ? rel + '/' + e.name : e.name, depth + 1);
+        else if (e.isFile() && /\.pdf$/i.test(e.name) && e.name.toLowerCase().includes(q)) {
+          const child = rel ? rel + '/' + e.name : e.name;
+          let st = null;
+          try { st = await fs.promises.stat(path.join(abs, e.name)); } catch {}
+          if (!st) continue;
+          const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
+          try { item.highlights = JSON.parse(await fs.promises.readFile(annAbs(child), 'utf8')).highlights.length; } catch {}
+          out.push(item);
+        }
       }
-    }
-  })('', 0);
-  out.sort((a, b) => b.mtime - a.mtime);
-  sendJson(res, 200, { files: out });
+    })('', 0);
+    out.sort((a, b) => b.mtime - a.mtime);
+    return sendJson(res, 200, { files: out });
+  } finally {
+    activeSearches--;
+  }
 }
 
-function allFolders() {
+async function allFolders() {
   const out = [];
-  (function walk(rel, depth) {
+  await (async function walk(rel, depth) {
     const abs = rel ? libAbs(rel) : LIB_DIR;
     let entries;
-    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
+    try { entries = await fs.promises.readdir(abs, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith('.')) continue;
       const child = rel ? rel + '/' + e.name : e.name;
       out.push(child);
-      if (depth < MAX_DEPTH) walk(child, depth + 1);
+      if (depth < MAX_DEPTH) await walk(child, depth + 1);
     }
   })('', 0);
   out.sort((a, b) => a.localeCompare(b, 'es'));
@@ -530,7 +537,7 @@ async function handle(req, res) {
       return uploadFile(req, res, rel);
     }
     if (p === '/api/search' && method === 'GET') return searchLib(res, url.searchParams.get('q'));
-    if (p === '/api/folders' && method === 'GET') return sendJson(res, 200, { folders: allFolders() });
+    if (p === '/api/folders' && method === 'GET') return sendJson(res, 200, { folders: await allFolders() });
     if (p === '/api/folders' && method === 'POST') {
       const rel = safePath(url.searchParams.get('path'), { mustPdf: false });
       return createFolder(req, res, rel);
