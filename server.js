@@ -419,6 +419,7 @@ async function uploadFile(req, res, rel) {
       const file = await fs.promises.open(temporary, 'wx', 0o644);
       try {
         let size = 0;
+        const signature = Buffer.alloc(5);
         try {
           for await (const chunk of req.iterator({ destroyOnReturn: false })) {
             size += chunk.length;
@@ -426,7 +427,18 @@ async function uploadFile(req, res, rel) {
               req.resume();
               return sendJson(res, 413, { error: `Supera ${MAX_MB} MB` });
             }
+            const offset = size - chunk.length;
+            if (offset < signature.length) {
+              chunk.copy(signature, offset, 0, signature.length - offset);
+              if (size >= signature.length && !signature.equals(Buffer.from('%PDF-'))) {
+                req.resume();
+                return sendJson(res, 415, { error: 'El archivo no tiene una cabecera PDF válida' });
+              }
+            }
             await file.writeFile(chunk);
+          }
+          if (size < signature.length) {
+            return sendJson(res, 415, { error: 'El archivo no tiene una cabecera PDF válida' });
           }
         } finally {
           await file.close();
