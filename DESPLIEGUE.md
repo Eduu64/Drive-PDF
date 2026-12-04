@@ -13,3 +13,5 @@ Desde Drive-PDF, ejecuta `./backup.sh /ruta/de/copias` en el servidor Linux. Usa
 Para ensayar la restauración, desde el directorio de una copia de confianza ejecuta `sha256sum -c SHA256SUMS`. Extrae con `tar -xzf drive-pdf.tar.gz -C /ruta/vacia/de/prueba`, y comprueba un PDF y su anotación antes de plantear un cambio en el volumen activo. Las copias no se eliminan automáticamente.
 
 Las subidas y movimientos verifican los directorios de destino y conservan la protección ante colisiones. Mantén library y annotations en volúmenes separados, cada uno en un solo sistema de archivos. Después de actualizar, prueba una subida, un cambio de nombre con anotaciones y un movimiento a otra carpeta desde el visor.
+
+Las operaciones de carpeta y la lectura de anotaciones también pasan por directorios confinados. El servidor limita la lectura a capas del tamaño admitido por el editor. Tras actualizar, comprueba creación y borrado de carpetas vacías y reapertura de anotaciones existentes.

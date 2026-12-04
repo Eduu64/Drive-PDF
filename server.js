@@ -310,8 +310,8 @@ function listFolder(res, rel) {
           if (err2 || !st.isFile()) return done();
           const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
           files.push(item);
-          fs.readFile(annAbs(child), 'utf8', (err3, data) => {
-            if (!err3) {
+          readAnnotation(child).then(data => {
+            if (data !== null) {
               try { item.highlights = JSON.parse(data).highlights.length; } catch {}
             }
             done();
@@ -343,7 +343,7 @@ async function searchLib(res, q) {
           try { st = await fs.promises.stat(path.join(abs, e.name)); } catch {}
           if (!st) continue;
           const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
-          try { item.highlights = JSON.parse(await fs.promises.readFile(annAbs(child), 'utf8')).highlights.length; } catch {}
+          try { item.highlights = JSON.parse(await readAnnotation(child))?.highlights?.length; } catch {}
           out.push(item);
         }
       }
@@ -427,17 +427,40 @@ async function deleteFile(res, rel) {
   return sendJson(res, 200, { ok: true });
 }
 
-function getAnnotations(res, rel) {
-  fs.readFile(annAbs(rel), 'utf8', (err, data) => {
-    if (err) return sendJson(res, 200, { highlights: [], updated: null });
+async function readAnnotation(rel) {
+  return withStorageParent(ANN_DIR, rel + '.json', false, async (parent, name) => {
+    const target = path.join(parent, name);
+    if (!(await fs.promises.lstat(target)).isFile()) return null;
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+    const file = await fs.promises.open(target, flags);
     try {
-      const layer = JSON.parse(data);
-      if (!Array.isArray(layer.highlights)) throw new Error('corrupta');
-      sendJson(res, 200, layer);
-    } catch {
-      sendJson(res, 200, { highlights: [], updated: null, corrupta: true });
+      const stat = await file.stat();
+      if (!stat.isFile() || stat.size > MAX_ANN_BODY) return null;
+      const buffer = Buffer.alloc(stat.size + 1);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+        if (!bytesRead) break;
+        offset += bytesRead;
+      }
+      if (offset > stat.size) return null;
+      return buffer.toString('utf8', 0, offset);
+    } finally {
+      await file.close();
     }
-  });
+  }).catch(() => null);
+}
+
+async function getAnnotations(res, rel) {
+  const data = await readAnnotation(rel);
+  if (data === null) return sendJson(res, 200, { highlights: [], updated: null });
+  try {
+    const layer = JSON.parse(data);
+    if (!Array.isArray(layer.highlights)) throw new Error('corrupta');
+    return sendJson(res, 200, layer);
+  } catch {
+    return sendJson(res, 200, { highlights: [], updated: null, corrupta: true });
+  }
 }
 
 // Keep annotation writes tied to checked directory descriptors on Linux.
@@ -534,26 +557,31 @@ async function deleteAnnotations(res, rel) {
   return sendJson(res, 200, { ok: true });
 }
 
-function createFolder(req, res, rel) {
-  if (rel === null || rel === '') return sendJson(res, 400, { error: 'Nombre de carpeta inválido' });
-  fs.mkdir(libAbs(rel), { recursive: false }, (err) => {
-    if (err && err.code === 'EEXIST') return sendJson(res, 409, { error: 'Ya existe una carpeta con ese nombre' });
-    if (err) return sendJson(res, 500, { error: 'No se pudo crear la carpeta' + causaEscritura(err) });
-    broadcast('files', {});
-    sendJson(res, 200, { ok: true, path: rel });
-  });
+async function createFolder(req, res, rel) {
+  if (!rel) return sendJson(res, 400, { error: 'Nombre de carpeta inválido' });
+  try {
+    await withStorageParent(LIB_DIR, rel, false, (directory, name) => fs.promises.mkdir(path.join(directory, name)));
+  } catch (error) {
+    if (error.code === 'EEXIST') return sendJson(res, 409, { error: 'Ya existe una carpeta con ese nombre' });
+    return sendJson(res, 500, { error: 'No se pudo crear la carpeta' + causaEscritura(error) });
+  }
+  broadcast('files', {});
+  return sendJson(res, 200, { ok: true, path: rel });
 }
 
-function deleteFolder(res, rel) {
+async function deleteFolder(res, rel) {
   if (!rel) return sendJson(res, 400, { error: 'Ruta inválida' });
-  fs.rmdir(libAbs(rel), (err) => {
-    if (err && err.code === 'ENOTEMPTY') return sendJson(res, 400, { error: 'La carpeta no está vacía' });
-    if (err) return sendJson(res, 404, { error: 'Carpeta no encontrada' });
-    fs.rm(annDirAbs(rel), { recursive: true, force: true }, () => {
-      broadcast('files', {});
-      sendJson(res, 200, { ok: true });
-    });
-  });
+  try {
+    await withStorageParent(LIB_DIR, rel, false, (directory, name) => fs.promises.rmdir(path.join(directory, name)));
+  } catch (error) {
+    if (error.code === 'ENOTEMPTY') return sendJson(res, 400, { error: 'La carpeta no está vacía' });
+    return sendJson(res, 404, { error: 'Carpeta no encontrada' });
+  }
+  await withStorageParent(ANN_DIR, rel, false,
+    (directory, name) => fs.promises.rm(path.join(directory, name), { recursive: true, force: true }))
+    .catch(error => { if (error.code !== 'ENOENT') console.error('Error al retirar carpeta de anotaciones:', error.code); });
+  broadcast('files', {});
+  return sendJson(res, 200, { ok: true });
 }
 
 /* mover / renombrar PDF (su capa de subrayado viaja con él) */
