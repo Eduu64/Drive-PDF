@@ -19,3 +19,7 @@ Las operaciones de carpeta y la lectura de anotaciones también pasan por direct
 ## Lector PDF opcional en Rust
 
 Para pruebas, ejecuta `docker compose -f docker-compose.yml -f compose.rust-pdf.yml up -d --build`. El proceso Rust corre sin red, recibe solo lecturas de PDF por socket Unix y tiene la biblioteca montada en solo lectura. El visor, el control de acceso, las escrituras y las anotaciones siguen pasando por el backend actual. Prueba abrir un documento grande, el cambio de página y las anotaciones. Para volver al modo anterior, levanta el Compose base y detén luego el lector opcional. Conserva los volúmenes de datos.
+
+## Clave de escritura
+
+Configura NASPDF_TOKEN con una clave aleatoria en el .env privado antes de actualizar y reconstruir. Con una clave vacía la API queda en modo lectura. Usa HTTPS en la LAN o el túnel de Tailscale. 
