@@ -23,7 +23,7 @@ const path = require('node:path');
     assert.equal(await fs.readFile(path.join(process.env.ANN_DIR,'nested/b.pdf.json'),'utf8'),'{"highlights":[]}');
     await assert.rejects(fs.access(path.join(process.env.LIB_DIR,'a.pdf')));
     await assert.rejects(fs.access(path.join(process.env.ANN_DIR,'a.pdf.json')));
-    const folder = (method, name) => request('/api/folders?path=' + encodeURIComponent(name), {method});
+    const folder = (method, name) => request((method === 'DELETE' ? '/api/folders/' : '/api/folders?path=') + encodeURIComponent(name), {method});
     assert.equal((await folder('POST','empty')).status,200);
     assert.equal((await folder('DELETE','empty')).status,200);
     assert.equal((await folder('DELETE','nested')).status,400);
