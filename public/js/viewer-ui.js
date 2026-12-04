@@ -31,6 +31,7 @@
     scrim.classList.toggle('show', open);
     main.inert = open;                            // mientras está abierto, el foco no se escapa al documento
     toolbar.inert = open;
+    byId('highlight-panel').inert = open;
     toggleBtn.setAttribute('aria-expanded', String(open));
     toggleBtn.setAttribute('aria-label', open ? 'Ocultar miniaturas' : 'Mostrar miniaturas');
     if (!focus) return;

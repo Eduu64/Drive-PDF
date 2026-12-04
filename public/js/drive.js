@@ -41,7 +41,7 @@ function announce(msg) {
 
 const state = {
   cwd: cwdFromHash(),
-  view: store.get('naspdf-view') === 'list' ? 'list' : 'grid',
+  view: store.get('naspdf-view') === 'grid' ? 'grid' : 'list',
   query: '',
   listing: { folders: [], files: [] },
   byPath: new Map(),

@@ -75,7 +75,18 @@
             </div>
           </div>
         </div>
+        <div class="zoom-pill" role="group" aria-label="Zoom">
+          <button type="button" id="zoom-out" class="icon-btn" aria-label="Alejar" title="Menos zoom"></button>
+          <span class="pct" id="zoom-pct" role="status" aria-live="polite">120%</span>
+          <button type="button" id="zoom-in" class="icon-btn" aria-label="Acercar" title="Más zoom"></button>
+        </div>
       </main>
+
+      <details class="highlight-panel" id="highlight-panel" hidden>
+        <summary>Subrayados</summary>
+        <p id="highlights-empty">Todavía no hay subrayados.</p>
+        <ul id="highlights-by-page" aria-label="Páginas con subrayados"></ul>
+      </details>
 
       <!-- ===== Herramientas: barra inferior en móvil, columna derecha en ≥48em =====
            (role="group" y no "toolbar": viewer.js usa las flechas para cambiar de página,
@@ -122,12 +133,6 @@
           <span id="ic-download"></span>
         </button>
       </div>
-    </div>
-
-    <div class="zoom-pill" role="group" aria-label="Zoom">
-      <button type="button" id="zoom-out" class="icon-btn" aria-label="Alejar" title="Menos zoom"></button>
-      <span class="pct" id="zoom-pct" role="status" aria-live="polite">120%</span>
-      <button type="button" id="zoom-in" class="icon-btn" aria-label="Acercar" title="Más zoom"></button>
     </div>
 
     <div class="scrim" id="scrim" aria-hidden="true"></div>

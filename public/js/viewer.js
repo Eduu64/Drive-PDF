@@ -85,6 +85,31 @@ let currentPage = 1;
 let editingPageInput = false;
 
 let highlights = [];               // [{id, page, rects:[{x,y,width,height}], color, opacity}]
+const highlightPanel = $('#highlight-panel');
+if (EDIT) highlightPanel.open = matchMedia('(min-width: 64em)').matches;
+
+function renderHighlightIndex() {
+  if (!EDIT) return;
+  const list = $('#highlights-by-page');
+  const focusedPage = list.contains(document.activeElement) ? document.activeElement.dataset.page : null;
+  const counts = new Map();
+  for (const { page } of highlights) counts.set(page, (counts.get(page) || 0) + 1);
+  const entries = Array.from(counts).sort(([a], [b]) => a - b).map(([page, count]) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'highlight-page';
+    button.dataset.page = page;
+    button.textContent = `Página ${page} · ${count}`;
+    button.setAttribute('aria-label', `Ir a la página ${page}, ${count} ${count === 1 ? 'subrayado' : 'subrayados'}`);
+    button.addEventListener('click', () => scrollToPage(page));
+    item.append(button);
+    return item;
+  });
+  list.replaceChildren(...entries);
+  $('#highlights-empty').hidden = counts.size > 0;
+  if (focusedPage) (list.querySelector(`[data-page="${focusedPage}"]`) || highlightPanel.querySelector('summary')).focus();
+}
 let dirty = false;
 let saving = false;
 let savingRef = false;
@@ -290,6 +315,7 @@ function repaintAllOverlays() {
 
 /* ---------- sincronización ---------- */
 function markDirty() {
+  renderHighlightIndex();
   dirty = true;
   setSync('saving', 'Cambios pendientes…');
   if (autosaveTimer) clearTimeout(autosaveTimer);
@@ -630,7 +656,8 @@ async function renderThumb(n, box) {
 /* ---------- navegación ---------- */
 function scrollToPage(n) {
   const clamped = Math.max(1, Math.min(numPages, n));
-  scrollEl.scrollTo({ top: (clamped - 1) * rowHeight(), behavior: 'smooth' });
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  scrollEl.scrollTo({ top: (clamped - 1) * rowHeight(), behavior });
 }
 
 $('#page-form').addEventListener('submit', (ev) => {
@@ -745,9 +772,11 @@ async function boot() {
       disableStream: true, url: '/files/' + encodeURIComponent(fileName) });
     const annotations = api('/api/annotations/' + encodeURIComponent(fileName)).catch(() => null);
     pdfDoc = await loadingTask.promise;
+    if (EDIT) highlightPanel.hidden = false;
     void annotations.then(layer => {
       if (leaving) return;
       highlights = Array.isArray(layer?.highlights) ? layer.highlights : [];
+      renderHighlightIndex();
       for (const n of pageState.keys()) repaintPage(n);
       btnExport.disabled = highlights.length === 0;
       setSync(layer ? 'ok' : 'error', layer ? 'Guardado' : 'Anotaciones no disponibles');
@@ -807,6 +836,7 @@ function connectEvents() {
       try {
         const layer = await api('/api/annotations/' + encodeURIComponent(fileName));
         highlights = Array.isArray(layer.highlights) ? layer.highlights : [];
+        renderHighlightIndex();
         undoStack = [];
         btnUndo.disabled = true;
         for (const n of pageState.keys()) repaintPage(n);

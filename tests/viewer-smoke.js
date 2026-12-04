@@ -28,7 +28,11 @@ async function run(label, desktop) {
   w.Element.prototype.scrollTo = function () {};
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.IntersectionObserver = class { constructor(cb) { this.cb = cb; } observe(el) { setTimeout(() => this.cb([{ isIntersecting: true, target: el }]), 0); } unobserve() {} disconnect() {} };
-  w.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).includes('/api/annotations') ? { highlights: [] } : { auth: false }) });
+  const highlights = [2, 1, 2].map((page, index) => ({
+    id: 'h' + index, page, color: '#facc15', opacity: .3,
+    rects: [{ x: 20, y: 30 + index * 10, width: 125, height: 10 }],
+  }));
+  w.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).includes('/api/annotations') ? { highlights } : { auth: false }) });
   const page = { getViewport: ({ scale }) => ({ width: 595 * scale, height: 842 * scale }), render: () => ({ promise: Promise.resolve(), cancel() {} }), streamTextContent: () => ({}) };
   w.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage: async () => page }) }), renderTextLayer: () => ({ promise: Promise.resolve(), cancel() {} }) };
   w.PDFLib = {};
@@ -44,6 +48,8 @@ async function run(label, desktop) {
   ok($('#back-btn').innerHTML.includes('<svg') && $('#ic-pen').innerHTML.includes('<svg') && $('#zoom-in').innerHTML.includes('<svg'), 'viewer.js inyectó los iconos en back-btn, ic-* y zoom');
   ok($('#page-total').textContent === '/ 3' && !$('#page-input').disabled, 'documento cargado: ' + $('#page-total').textContent);
   ok(!$('#pages-col .loading'), 'viewer.js retiró el .loading inicial');
+  ok(!$('#highlight-panel').hidden && $('#highlights-empty').hidden, 'índice de subrayados visible al cargar el PDF');
+  ok($$('#highlights-by-page button').map(b => b.textContent).join('; ') === 'Página 1 · 1; Página 2 · 2', 'subrayados agrupados y ordenados por página');
   ok($('#sync-badge').classList.contains('sync-badge') && $('#sync-badge').classList.contains('ok') && $('#sync-badge').getAttribute('role') === 'status', 'sync-badge: clases del JS + role=status');
   ok(w.getComputedStyle(w.document.documentElement).colorScheme !== undefined && w.document.documentElement.dataset.theme, 'tema fijado antes de pintar: data-theme=' + w.document.documentElement.dataset.theme);
 

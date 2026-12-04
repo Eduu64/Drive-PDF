@@ -19,29 +19,29 @@
 :root {
   /* Neutros (gris azulado) */
   --n-0:   #ffffff;
-  --n-50:  #f8fafc;
-  --n-100: #f1f5f9;
-  --n-200: #e2e8f0;
-  --n-300: #cbd5e1;
-  --n-400: #94a3b8;
-  --n-500: #64748b;
-  --n-600: #475569;
-  --n-700: #334155;
-  --n-800: #243247;
-  --n-900: #151e2c;
-  --n-950: #0b111c;
+  --n-50:  #fcf7fa;
+  --n-100: #f4edf1;
+  --n-200: #e9dce4;
+  --n-300: #d7c3d0;
+  --n-400: #bfa9b7;
+  --n-500: #826b7c;
+  --n-600: #675160;
+  --n-700: #4c3647;
+  --n-800: #382737;
+  --n-900: #281b28;
+  --n-950: #1c131d;
 
-  /* Azul (acento) */
-  --blue-50:  #eff6ff;
-  --blue-100: #dbeafe;
-  --blue-200: #bfdbfe;
-  --blue-300: #93c5fd;
-  --blue-400: #60a5fa;
-  --blue-500: #3b82f6;
-  --blue-600: #2563eb;
-  --blue-700: #1d4ed8;
-  --blue-800: #1e40af;
-  --blue-900: #1e3a8a;
+  /* Ciruela (acento) */
+  --plum-50:  #f9eff5;
+  --plum-100: #f4e0ed;
+  --plum-200: #efd0e6;
+  --plum-300: #e5acd4;
+  --plum-400: #d995c6;
+  --plum-500: #ad6499;
+  --plum-600: #783d69;
+  --plum-700: #663153;
+  --plum-800: #51243f;
+  --plum-900: #401c34;
 
   /* Rojo (peligro) */
   --red-50:  #fef2f2;
@@ -232,13 +232,13 @@
   --border-control: var(--n-500);  /* ≥ 3:1: inputs, botones outline, swatches */
 
   /* Acento */
-  --accent:         var(--blue-600);   /* relleno de botones primarios, estado activo */
-  --accent-hover:   var(--blue-700);
-  --accent-active:  var(--blue-800);
+  --accent:         var(--plum-600);   /* relleno de botones primarios, estado activo */
+  --accent-hover:   var(--plum-700);
+  --accent-active:  var(--plum-800);
   --on-accent:      var(--n-0);        /* texto/icono sobre --accent: 5,2:1 */
-  --accent-text:    var(--blue-700);   /* acento usado COMO texto/enlace: 6,7:1 */
-  --accent-soft:    rgb(37 99 235 / 0.10);  /* hover/selección suave */
-  --accent-soft-strong: rgb(37 99 235 / 0.18);
+  --accent-text:    var(--plum-700);   /* acento usado COMO texto/enlace: 6,7:1 */
+  --accent-soft:    rgb(120 61 105 / 0.10);  /* hover/selección suave */
+  --accent-soft-strong: rgb(120 61 105 / 0.18);
 
   /* Estados */
   --danger:          var(--red-700);
@@ -257,11 +257,11 @@
   --folder-icon:     var(--amber-700);   /* 5,0:1 sobre blanco */
 
   /* Foco: anillo doble (halo de superficie + color) visible sobre cualquier fondo */
-  --focus:           var(--blue-700);
+  --focus:           var(--plum-700);
   --focus-halo:      var(--n-0);
 
   /* Selección de texto en el PDF */
-  --selection:       rgb(37 99 235 / 0.30);
+  --selection:       rgb(120 61 105 / 0.30);
   --selection-neutral: rgb(100 116 139 / 0.35);   /* modo cursor (no subraya) */
 
   /* Sombras */
@@ -279,7 +279,7 @@
     --bg:            var(--n-950);
     --surface:       var(--n-900);
     --surface-2:     var(--n-800);
-    --surface-sunken: #070c18;
+    --surface-sunken: #140e16;
     --scrim:         rgb(0 0 0 / 0.65);
 
     --text:          var(--n-50);
@@ -290,13 +290,13 @@
     --border:         var(--n-800);
     --border-control: var(--n-500);
 
-    --accent:         var(--blue-600);
-    --accent-hover:   var(--blue-700);
-    --accent-active:  var(--blue-800);
+    --accent:         var(--plum-600);
+    --accent-hover:   var(--plum-700);
+    --accent-active:  var(--plum-800);
     --on-accent:      var(--n-0);
-    --accent-text:    var(--blue-300);
-    --accent-soft:    rgb(96 165 250 / 0.14);
-    --accent-soft-strong: rgb(96 165 250 / 0.24);
+    --accent-text:    var(--plum-300);
+    --accent-soft:    rgb(217 149 198 / 0.14);
+    --accent-soft-strong: rgb(217 149 198 / 0.24);
 
     --danger:          var(--red-700);
     --danger-hover:    var(--red-800);
@@ -312,10 +312,10 @@
 
     --folder-icon:     var(--amber-400);
 
-    --focus:           var(--blue-300);
+    --focus:           var(--plum-300);
     --focus-halo:      var(--n-950);
 
-    --selection:       rgb(96 165 250 / 0.40);
+    --selection:       rgb(217 149 198 / 0.40);
     --selection-neutral: rgb(148 163 184 / 0.40);
 
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.40);
@@ -332,7 +332,7 @@
   --bg:            var(--n-950);
   --surface:       var(--n-900);
   --surface-2:     var(--n-800);
-  --surface-sunken: #070c18;
+  --surface-sunken: #140e16;
   --scrim:         rgb(0 0 0 / 0.65);
 
   --text:          var(--n-50);
@@ -343,13 +343,13 @@
   --border:         var(--n-800);
   --border-control: var(--n-500);
 
-  --accent:         var(--blue-600);
-  --accent-hover:   var(--blue-700);
-  --accent-active:  var(--blue-800);
+  --accent:         var(--plum-600);
+  --accent-hover:   var(--plum-700);
+  --accent-active:  var(--plum-800);
   --on-accent:      var(--n-0);
-  --accent-text:    var(--blue-300);
-  --accent-soft:    rgb(96 165 250 / 0.14);
-  --accent-soft-strong: rgb(96 165 250 / 0.24);
+  --accent-text:    var(--plum-300);
+  --accent-soft:    rgb(217 149 198 / 0.14);
+  --accent-soft-strong: rgb(217 149 198 / 0.24);
 
   --danger:          var(--red-700);
   --danger-hover:    var(--red-800);
@@ -365,10 +365,10 @@
 
   --folder-icon:     var(--amber-400);
 
-  --focus:           var(--blue-300);
+  --focus:           var(--plum-300);
   --focus-halo:      var(--n-950);
 
-  --selection:       rgb(96 165 250 / 0.40);
+  --selection:       rgb(217 149 198 / 0.40);
   --selection-neutral: rgb(148 163 184 / 0.40);
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.40);
@@ -397,11 +397,11 @@
     --text-muted:    var(--n-700);     /* 10,4:1 sobre surface */
     --border:        var(--n-500);
     --border-control: var(--n-700);
-    --accent-text:   var(--blue-800);  /* 8,7:1 */
-    --accent:        var(--blue-800);  /* on-accent 8,7:1 (AAA) */
-    --accent-hover:  var(--blue-900);
-    --accent-active: var(--blue-900);
-    --focus:         var(--blue-900);
+    --accent-text:   var(--plum-800);  /* 8,7:1 */
+    --accent:        var(--plum-800);  /* on-accent 8,7:1 (AAA) */
+    --accent-hover:  var(--plum-900);
+    --accent-active: var(--plum-900);
+    --focus:         var(--plum-900);
     --success-text:  var(--green-900);
     --warning-text:  var(--amber-900);
     --danger-text:   var(--red-800);
@@ -416,8 +416,8 @@
     --text-muted:    var(--n-300);     /* 12:1 sobre surface */
     --border:        var(--n-500);
     --border-control: var(--n-300);
-    --accent-text:   var(--blue-200);
-    --focus:         var(--blue-200);
+    --accent-text:   var(--plum-200);
+    --focus:         var(--plum-200);
     --danger-text:   var(--red-200);
     --focus-width: 3px;
     --focus-ring: 0 0 0 2px var(--focus-halo), 0 0 0 5px var(--focus);
@@ -429,8 +429,8 @@
     --text-muted:    var(--n-300);
     --border:        var(--n-500);
     --border-control: var(--n-300);
-    --accent-text:   var(--blue-200);
-    --focus:         var(--blue-200);
+    --accent-text:   var(--plum-200);
+    --focus:         var(--plum-200);
     --danger-text:   var(--red-200);
     --focus-width: 3px;
     --focus-ring: 0 0 0 2px var(--focus-halo), 0 0 0 5px var(--focus);

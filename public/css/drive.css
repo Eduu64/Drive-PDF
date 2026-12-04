@@ -476,3 +476,17 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 .crumbs{scroll-padding-inline:var(--space-3)}
 .dialog{max-block-size:calc(100dvh - 2rem);overflow:auto}
 .dialog :focus-visible{scroll-margin-block:var(--space-3)}
+
+@media(not (forced-colors:active)){
+  .topbar{background:#391d33;color:#fff4fb}
+  .topbar .brand,.topbar .icon-btn{color:#fff4fb}
+  .topbar .brand .i{color:#edc8e2}
+  .topbar .icon-btn:focus-visible{outline-color:#edc8e2}
+  .sidebar{background:#43233b;--text:#fff4fb;--text-muted:#ead2e3;--accent-text:#fff4fb;--accent-soft:#58314c;--accent-soft-strong:#704964;--focus:#edc8e2;--focus-halo:#43233b}
+  .sidebar .icon-btn{color:var(--text)}
+}
+@media(min-width:48em){
+  .items.is-list{gap:0;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+  .is-list>li+li{border-top:1px solid var(--border)}
+  .is-list .item-card{border:0;border-radius:0;padding-inline:var(--space-3)}
+}
