@@ -432,6 +432,61 @@ function getAnnotations(res, rel) {
   });
 }
 
+// Keep annotation writes tied to checked directory descriptors on Linux.
+async function withAnnotationParent(rel, create, action) {
+  const relative = rel + '.json';
+  const names = relative.split('/');
+  const file = names.pop();
+  const root = await fs.promises.realpath(ANN_DIR);
+  let current = root;
+  let directory;
+  try {
+    if (process.platform === 'linux') {
+      const flags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
+      directory = await fs.promises.open(root, flags);
+      current = '/proc/self/fd/' + directory.fd;
+    }
+    for (const name of names) {
+      const next = path.join(current, name);
+      if (create) {
+        try { await fs.promises.mkdir(next); }
+        catch (error) { if (error.code !== 'EEXIST') throw error; }
+      }
+      if (process.platform === 'linux') {
+        const child = await fs.promises.open(next, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+        const previous = directory;
+        directory = child;
+        await previous.close();
+        current = '/proc/self/fd/' + directory.fd;
+      } else {
+        const stat = await fs.promises.lstat(next);
+        if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Directorio de anotaciones inválido');
+        current = next;
+      }
+    }
+    const actual = await fs.promises.realpath(current);
+    if (actual !== root && !actual.startsWith(root + path.sep)) throw new Error('Anotación fuera de su raíz');
+    return await action(current, file);
+  } finally {
+    if (directory) await directory.close();
+  }
+}
+
+async function saveAnnotation(rel, layer) {
+  return withAnnotationParent(rel, true, async (parent, name) => {
+    const target = path.join(parent, name);
+    const temporary = path.join(parent, '.annotation-' + require('node:crypto').randomUUID());
+    const handle = await fs.promises.open(temporary, 'wx', 0o600);
+    try {
+      try { await handle.writeFile(JSON.stringify(layer)); }
+      finally { await handle.close(); }
+      await fs.promises.rename(temporary, target);
+    } finally {
+      await fs.promises.unlink(temporary).catch(() => {});
+    }
+  });
+}
+
 function putAnnotations(req, res, rel) {
   fs.access(libAbs(rel), fs.constants.F_OK, (err) => {
     if (err) return sendJson(res, 404, { error: 'El PDF no existe' });
@@ -440,6 +495,7 @@ function putAnnotations(req, res, rel) {
     let size = 0, over = false;
     req.on('data', (c) => {
       size += c.length;
+      if (over) return;
       if (size > MAX_ANN_BODY) { over = true; return sendJson(res, 413, { error: 'Capa demasiado grande' }); }
       chunks.push(c);
     });
@@ -453,26 +509,22 @@ function putAnnotations(req, res, rel) {
       const clean = validateLayer(layer);
       if (!clean) return sendJson(res, 400, { error: 'Formato de subrayado inválido' });
 
-      const target = annAbs(rel);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      const tmp = target + '.part';
-      fs.writeFile(tmp, JSON.stringify(clean), (err2) => {
-        if (err2) return sendJson(res, 500, { error: 'No se pudo guardar' + causaEscritura(err2) });
-        fs.rename(tmp, target, (err3) => {
-          if (err3) return sendJson(res, 500, { error: 'No se pudo guardar' + causaEscritura(err3) });
-          broadcast('annotations', { path: rel, count: clean.highlights.length });
-          sendJson(res, 200, { ok: true, count: clean.highlights.length, updated: clean.updated });
-        });
-      });
+      saveAnnotation(rel, clean).then(() => {
+        broadcast('annotations', { path: rel, count: clean.highlights.length });
+        sendJson(res, 200, { ok: true, count: clean.highlights.length, updated: clean.updated });
+      }, (error) => sendJson(res, 500, { error: 'No se pudo guardar' + causaEscritura(error) }));
     });
   });
 }
 
-function deleteAnnotations(res, rel) {
-  fs.unlink(annAbs(rel), () => {
-    broadcast('annotations', { path: rel, count: 0 });
-    sendJson(res, 200, { ok: true });
-  });
+async function deleteAnnotations(res, rel) {
+  try {
+    await withAnnotationParent(rel, false, (parent, name) => fs.promises.unlink(path.join(parent, name)));
+  } catch (error) {
+    if (error.code !== 'ENOENT') return sendJson(res, 500, { error: 'No se pudo borrar la anotación' });
+  }
+  broadcast('annotations', { path: rel, count: 0 });
+  return sendJson(res, 200, { ok: true });
 }
 
 function createFolder(req, res, rel) {

@@ -4,4 +4,4 @@ Arranca primero Homelab para crear la red homelab_drive. Desde este repositorio 
 
 Abre Drive-PDF desde el portal. Prueba listado, búsqueda, subida de un PDF, apertura y guardado de anotaciones. Los contenedores actuales usan Node.js. La migración a Rust y el confinamiento completo de aperturas siguen pendientes.
 
-La descarga PDF verifica el confinamiento en la biblioteca y conserva el soporte de peticiones Range. En Linux comprueba también la ubicación del descriptor abierto. La escritura y las anotaciones mantienen su implementación anterior.
+La descarga PDF verifica el confinamiento en la biblioteca y conserva el soporte de peticiones Range. En Linux comprueba también la ubicación del descriptor abierto. El guardado y borrado de anotaciones comprueban su directorio. En Linux lo abren mediante descriptores y rechazan enlaces simbólicos en los directorios. Prueba guardar, reabrir y borrar una anotación después de actualizar. Las demás operaciones de escritura conservan su implementación anterior.
