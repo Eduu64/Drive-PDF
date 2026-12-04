@@ -409,14 +409,16 @@ function uploadFile(req, res, rel) {
   });
 }
 
-function deleteFile(res, rel) {
-  fs.unlink(libAbs(rel), (err) => {
-    if (err) return sendJson(res, 404, { error: 'PDF no encontrado' });
-    fs.unlink(annAbs(rel), () => {
-      broadcast('files', {});
-      sendJson(res, 200, { ok: true });
-    });
-  });
+async function deleteFile(res, rel) {
+  try {
+    await withStorageParent(LIB_DIR, rel, false, (parent, name) => fs.promises.unlink(path.join(parent, name)));
+  } catch {
+    return sendJson(res, 404, { error: 'PDF no encontrado' });
+  }
+  await withStorageParent(ANN_DIR, rel + '.json', false, (parent, name) => fs.promises.unlink(path.join(parent, name)))
+    .catch(error => { if (error.code !== 'ENOENT') console.error('Error al retirar anotación:', error.code); });
+  broadcast('files', {});
+  return sendJson(res, 200, { ok: true });
 }
 
 function getAnnotations(res, rel) {
@@ -433,11 +435,10 @@ function getAnnotations(res, rel) {
 }
 
 // Keep annotation writes tied to checked directory descriptors on Linux.
-async function withAnnotationParent(rel, create, action) {
-  const relative = rel + '.json';
+async function withStorageParent(storage, relative, create, action) {
   const names = relative.split('/');
   const file = names.pop();
-  const root = await fs.promises.realpath(ANN_DIR);
+  const root = await fs.promises.realpath(storage);
   let current = root;
   let directory;
   try {
@@ -473,7 +474,7 @@ async function withAnnotationParent(rel, create, action) {
 }
 
 async function saveAnnotation(rel, layer) {
-  return withAnnotationParent(rel, true, async (parent, name) => {
+  return withStorageParent(ANN_DIR, rel + '.json', true, async (parent, name) => {
     const target = path.join(parent, name);
     const temporary = path.join(parent, '.annotation-' + require('node:crypto').randomUUID());
     const handle = await fs.promises.open(temporary, 'wx', 0o600);
@@ -519,7 +520,7 @@ function putAnnotations(req, res, rel) {
 
 async function deleteAnnotations(res, rel) {
   try {
-    await withAnnotationParent(rel, false, (parent, name) => fs.promises.unlink(path.join(parent, name)));
+    await withStorageParent(ANN_DIR, rel + '.json', false, (parent, name) => fs.promises.unlink(path.join(parent, name)));
   } catch (error) {
     if (error.code !== 'ENOENT') return sendJson(res, 500, { error: 'No se pudo borrar la anotación' });
   }
