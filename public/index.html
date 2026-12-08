@@ -35,6 +35,10 @@
       </form>
 
       <div class="top-actions">
+        <button type="button" class="btn btn-quar" id="quar-btn" hidden aria-haspopup="dialog">
+          <span data-ic="shield"></span><span class="btn-label hide-sm">Cuarentena</span>
+          <span class="quar-count" id="quar-count"></span>
+        </button>
         <button type="button" class="icon-btn" id="theme-btn"></button>
       </div>
     </header>
@@ -158,6 +162,7 @@
         <p class="dz-title">Arrastra tus PDF aquí</p>
         <p class="dz-or">o</p>
         <button type="button" class="btn btn-primary" id="dz-pick">Elegir archivos</button>
+        <p class="dz-note" id="dz-note"><span data-ic="shield"></span><span>Cada PDF se analiza al subirlo. Si contiene JavaScript, programas o un virus de prueba, va a cuarentena.</span></p>
       </div>
       <div class="progress-wrap" id="up-progress-wrap" hidden>
         <p class="progress-text" id="up-progress-text" aria-live="polite"></p>
@@ -165,6 +170,20 @@
              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
       </div>
       <ul class="up-list" id="up-list" role="list" aria-label="Estado de cada archivo"></ul>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cerrar</button>
+    </div>
+  </dialog>
+
+  <!-- ===== Diálogo: cuarentena ===== -->
+  <dialog class="dialog dialog-wide" id="dlg-quar" aria-labelledby="qr-title" aria-describedby="qr-desc">
+    <div class="dialog-head">
+      <h2 id="qr-title">Cuarentena</h2>
+      <p class="dialog-sub" id="qr-desc">Archivos bloqueados por contener elementos peligrosos. No se pueden abrir ni descargar desde aquí.</p>
+    </div>
+    <div class="dialog-body">
+      <ul class="quar-list" id="qr-list" role="list"></ul>
     </div>
     <div class="dialog-actions">
       <button type="button" class="btn" data-close>Cerrar</button>

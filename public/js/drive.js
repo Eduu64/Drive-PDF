@@ -348,11 +348,19 @@ function buildFile(f) {
       '<span class="item-meta" id="m' + id + '">' +
         '<span class="m-size">' + fmtSize(f.size) + '</span>' +
         '<span class="m-date"><time datetime="' + new Date(f.mtime).toISOString() + '">' + fmtDate(f.mtime) + '</time></span>' +
+        (f.scan ? '<span class="badge-scan" data-scan="' + (f.scan === 'aviso' ? 'aviso' : 'permitido') + '">' + IC.shieldAlert + '<span></span></span>' : '') +
         (hl ? '<span class="badge-hl">' + IC.pen + '<span aria-hidden="true">' + hl + '</span><span class="sr-only">' + plural(hl, 'subrayado', 'subrayados') + '</span></span>' : '') +
         (state.query && route ? '<span class="item-route">' + IC.folder + '<span></span></span>' : '') +
       '</span></div>' +
       '<button type="button" class="icon-btn item-menu" aria-haspopup="menu" aria-expanded="false">' + IC.dots + '</button></div>' +
     '</div>';
+  const bs = li.querySelector('.badge-scan');
+  if (bs) {
+    const why = (f.scanReasons || []).join(', ');
+    bs.lastChild.textContent = f.scan === 'aviso' ? 'Aviso' : 'Permitido';
+    bs.title = (f.scan === 'aviso' ? 'Revisado con avisos: ' : 'Restaurado de cuarentena: ') + (why || 'sin detalles');
+    bs.setAttribute('aria-label', bs.title);
+  }
   const a = li.querySelector('.item-link');
   a.href = viewerHref(f.path);
   a.setAttribute('aria-describedby', 'm' + id);
@@ -711,8 +719,9 @@ $('#mv-form').addEventListener('submit', async (e) => {
    Subida de PDF: diálogo + cola con progreso + arrastrar y soltar
    ========================================================================== */
 const upList = $('#up-list'), upWrap = $('#up-progress-wrap'), upText = $('#up-progress-text'), upBar = $('#up-progress');
-const up = { queue: [], running: false, total: 0, done: 0, ok: 0, dup: 0, fail: 0 };
-const UP_LABEL = { wait: ['En cola', 'clock'], run: ['Subiendo…', 'spinner'], ok: ['Subido', 'check'], dup: ['Ya existía', 'info'], err: ['Error', 'alert'] };
+const up = { queue: [], running: false, total: 0, done: 0, ok: 0, dup: 0, fail: 0, blocked: 0 };
+const UP_LABEL = { wait: ['En cola', 'clock'], run: ['Subiendo y analizando…', 'spinner'], ok: ['Subido', 'check'], warn: ['Subido con avisos', 'shieldAlert'],
+  dup: ['Ya existía', 'info'], blocked: ['En cuarentena', 'shieldAlert'], err: ['Error', 'alert'] };
 
 function openUpload(trigger) {
   if (!up.running) resetUpload();
@@ -722,13 +731,13 @@ function openUpload(trigger) {
 function resetUpload() {
   upList.replaceChildren();
   upWrap.hidden = true;
-  up.total = up.done = up.ok = up.dup = up.fail = 0;
+  up.total = up.done = up.ok = up.dup = up.fail = up.blocked = 0;
 }
 function setRow(row, st, msg) {
   const [label, icon] = UP_LABEL[st];
   row.dataset.state = st;
   row.querySelector('.up-status').innerHTML = IC[icon] + '<span></span>';
-  row.querySelector('.up-status span').textContent = st === 'err' && msg ? 'Error: ' + msg : label;
+  row.querySelector('.up-status span').textContent = msg ? (st === 'err' ? 'Error: ' + msg : label + ': ' + msg) : label;
 }
 function buildUpRow(name) {
   const li = document.createElement('li');
@@ -770,17 +779,21 @@ async function runUploads() {
     job.row.scrollIntoView?.({ block: 'nearest' });
     const path = job.dir ? job.dir + '/' + job.file.name : job.file.name;
     try {
-      await api('/api/files?path=' + encodeURIComponent(path), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: job.file });
-      setRow(job.row, 'ok'); up.ok++;
+      const r = await api('/api/files?path=' + encodeURIComponent(path), { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: job.file });
+      if (r.scan === 'aviso') setRow(job.row, 'warn', (r.reasons || []).join(', '));
+      else setRow(job.row, 'ok');
+      up.ok++;
     } catch (e) {
       if (e.status === 409) { setRow(job.row, 'dup'); up.dup++; }
+      else if (e.status === 422) { setRow(job.row, 'blocked', e.message.replace(/^Bloqueado:\s*/, '')); up.blocked++; }
       else { setRow(job.row, 'err', e.message); up.fail++; }
     }
     up.done++;
     updateProgress();
   }
   up.running = false;
-  if (up.ok) toast(plural(up.ok, 'PDF subido', 'PDF subidos') + (up.dup ? ' (' + up.dup + ' ya existían)' : '') + (up.fail ? ' (' + up.fail + ' con error)' : ''), !!up.fail);
+  if (up.blocked) toast(plural(up.blocked, 'archivo enviado a cuarentena', 'archivos enviados a cuarentena') + (up.ok ? '; ' + plural(up.ok, 'PDF subido', 'PDF subidos') : ''), true);
+  else if (up.ok) toast(plural(up.ok, 'PDF subido', 'PDF subidos') + (up.dup ? ' (' + up.dup + ' ya existían)' : '') + (up.fail ? ' (' + up.fail + ' con error)' : ''), !!up.fail);
   else if (up.dup && !up.fail) toast('Los archivos ya existían', true);
   else if (up.fail) toast('No se pudo subir ningún archivo', true);
   afterChange();
@@ -863,11 +876,68 @@ document.addEventListener('keydown', (e) => {
 /* ==========================================================================
    Tiempo real (SSE del propio servidor) e inicio
    ========================================================================== */
+/* ---------- Cuarentena ---------- */
+const quarBtn = $('#quar-btn'), quarCount = $('#quar-count'), dlgQuar = $('#dlg-quar'), qrList = $('#qr-list');
+function setQuarCount(n) {
+  quarBtn.hidden = !n;
+  quarCount.textContent = n ? String(n) : '';
+  quarBtn.setAttribute('aria-label', 'Cuarentena: ' + plural(n, 'archivo bloqueado', 'archivos bloqueados'));
+}
+async function loadQuarantine() {
+  let data;
+  try { data = await api('/api/quarantine'); } catch (e) { qrList.replaceChildren(); toast(e.message, true); return; }
+  setQuarCount(data.count);
+  qrList.replaceChildren();
+  if (!data.items.length) {
+    const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No hay archivos en cuarentena.';
+    qrList.append(p);
+    return;
+  }
+  for (const it of data.items) {
+    const li = document.createElement('li');
+    li.className = 'quar-item';
+    li.innerHTML = '<span class="quar-ic" aria-hidden="true">' + IC.shieldAlert + '</span>' +
+      '<div class="quar-text"><strong></strong><span class="quar-why"></span><span class="quar-meta"></span></div>' +
+      '<div class="quar-actions"><button type="button" class="btn" data-act="restore">Restaurar</button>' +
+      '<button type="button" class="btn btn-danger-soft" data-act="delete">' + IC.trash + '<span>Eliminar</span></button></div>';
+    li.querySelector('strong').textContent = it.name;
+    li.querySelector('.quar-why').textContent = it.reasons.join(' · ') || 'Riesgo detectado';
+    li.querySelector('.quar-meta').textContent = (it.origin === 'subida' ? 'Bloqueado al subir' : 'Detectado en la biblioteca') +
+      ' · ' + fmtSize(it.size) + ' · ' + new Date(it.time).toLocaleString('es') + ' · Carpeta: ' + (parentOf(it.path) || 'Biblioteca');
+    li.querySelector('[data-act="delete"]').addEventListener('click', async (e) => {
+      const yes = await confirmBox({ title: 'Eliminar definitivamente', message: '«' + it.name + '» se borrará para siempre.', confirm: 'Eliminar', danger: true, trigger: e.currentTarget });
+      if (!yes) return;
+      try { await api('/api/quarantine/' + it.id, { method: 'DELETE' }); toast('Archivo eliminado'); } catch (err) { toast(err.message, true); }
+      loadQuarantine();
+    });
+    li.querySelector('[data-act="restore"]').addEventListener('click', async (e) => {
+      const yes = await confirmBox({ title: 'Restaurar a la biblioteca',
+        message: 'Solo si confías en el origen de «' + it.name + '». Motivo del bloqueo: ' + (it.reasons.join(', ') || 'riesgo detectado') + '. El visor de Mi Drive no ejecuta JavaScript, pero otros programas sí podrían hacerlo.',
+        confirm: 'Restaurar', danger: true, trigger: e.currentTarget });
+      if (!yes) return;
+      try { await api('/api/quarantine/' + it.id + '/restore', { method: 'POST' }); toast('Restaurado en «' + (parentOf(it.path) || 'Biblioteca') + '»'); afterChange(); }
+      catch (err) { toast(err.message, true); }
+      loadQuarantine();
+    });
+    qrList.append(li);
+  }
+}
+quarBtn.addEventListener('click', (e) => { loadQuarantine(); openDialog(dlgQuar, e.currentTarget); });
+
 let evT;
 function connectEvents() {
   if (!window.EventSource) return;
   const es = new EventSource('/api/events');
-  es.onmessage = () => { clearTimeout(evT); evT = setTimeout(() => load({ silent: true }), 300); };
+  es.onmessage = (ev) => {
+    let data = {};
+    try { data = JSON.parse(ev.data); } catch {}
+    if (data.kind === 'quarantine') {
+      setQuarCount(data.count || 0);
+      if (data.name) toast('«' + data.name + '» enviado a cuarentena: ' + (data.reason || 'riesgo detectado'), true);
+      if (dlgQuar.open) loadQuarantine();
+    }
+    clearTimeout(evT); evT = setTimeout(() => load({ silent: true }), 300);
+  };
   es.onerror = () => { /* el navegador reintenta solo */ };
 }
 
@@ -876,3 +946,4 @@ paintTheme();
 syncSidebar();
 load();
 ensureAuth().then(connectEvents);
+api('/api/config').then((c) => setQuarCount(c.quarantined || 0)).catch(() => {});
