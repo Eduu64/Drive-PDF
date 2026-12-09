@@ -2,19 +2,17 @@
 FROM node:24-alpine
 
 WORKDIR /app
-COPY server.js ./
-COPY public ./public
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chown=root:root server.js scanner.js ./
+COPY --chown=root:root public ./public
 
-# su-exec (10 KB): permite arrancar como root, dejar los volúmenes con el
-# dueño correcto y bajar a un usuario sin privilegios para servir.
-RUN mkdir -p library annotations \
- && chmod +x /usr/local/bin/docker-entrypoint.sh \
- && apk add --no-cache su-exec
+# El código es de root y solo lectura para el proceso; los datos, del usuario node (1000).
+RUN mkdir -p library annotations quarantine estado \
+ && chown node:node library annotations quarantine estado \
+ && chmod 700 quarantine
 
-ENV PORT=8090
+ENV PORT=8090 NODE_ENV=production
 EXPOSE 8090
+USER node
 
-# El entrypoint ajusta el dueño de library/ y annotations/ (así las escrituras
-# funcionan sea cual sea el uid del servidor) y baja a 'node' antes de servir.
-ENTRYPOINT ["docker-entrypoint.sh"]
+# Heap de V8 acotado: el servidor trabaja en streaming y no necesita más.
+CMD ["node", "--max-old-space-size=64", "--max-semi-space-size=2", "server.js"]

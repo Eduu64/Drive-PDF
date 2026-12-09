@@ -37,8 +37,7 @@ const I = {
   moveI: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9H3l3-4 3 4H7"/><path d="M19 15h2l-3 4-3-4h2"/><path d="M5 9v7a3 3 0 0 0 3 3h8"/><path d="M19 15V8a3 3 0 0 0-3-3H8"/></svg>',
   wipe: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="M15 12 12 9"/></svg>',
 };
-document.head.insertAdjacentHTML('beforeend',
-  '<style>.spin{animation:spin-rot .8s linear infinite}@keyframes spin-rot{to{transform:rotate(360deg)}}</style>');
+/* la animación .spin vive en tokens.css (la CSP no admite <style> en línea) */
 
 /* ---------- iconos nuevos (IC): escalan con CSS, sin tamaño fijo, ocultos a lectores ---------- */
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -71,6 +70,8 @@ const IC = {
   check: svgI('<path d="M20 6 9 17l-5-5"/>', 'i i-check'),
   alert: svgI('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
   info: svgI('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
+  shield: svgI('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+  shieldAlert: svgI('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4M12 16h.01"/>'),
   clock: svgI('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
   spinner: svgI('<circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9"/>', 'i spin'),
   /* tipos de archivo */

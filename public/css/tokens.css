@@ -676,3 +676,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* icono de carga (antes se inyectaba como <style> desde common.js) */
+.spin { animation: spin-rot .8s linear infinite; }
+@keyframes spin-rot { to { transform: rotate(360deg); } }

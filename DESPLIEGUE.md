@@ -1,6 +1,6 @@
 # Despliegue en Homelab
 
-Arranca primero Homelab para crear la red homelab_drive. Desde este repositorio actualizado, crea si faltan `library` y `annotations`. Comprueba que UID/GID 1000 tienen los permisos requeridos en ambos directorios. Conserva una copia independiente y restaurable antes de cualquier cambio de permisos. Ejecuta `docker compose config --quiet` y `docker compose up -d --build`.
+Arranca primero Homelab para crear la red homelab_drive. Desde este repositorio actualizado, crea si faltan los directorios de datos y dáselos al usuario 1000: `mkdir -p library annotations quarantine estado && sudo chown 1000:1000 library annotations quarantine estado && chmod 700 quarantine`. Si Docker los crea por ti, serán de root y las escrituras fallarán. Conserva una copia independiente y restaurable antes de cualquier cambio de permisos. Ejecuta `docker compose config --quiet` y `docker compose up -d --build`.
 
 Abre Drive-PDF desde el portal. Prueba listado, búsqueda, subida de un PDF, apertura y guardado de anotaciones. Los contenedores actuales usan Node.js. La migración a Rust y el confinamiento completo de aperturas siguen pendientes.
 
@@ -23,3 +23,9 @@ Para pruebas, ejecuta `docker compose -f docker-compose.yml -f compose.rust-pdf.
 ## Clave de escritura
 
 Configura NASPDF_TOKEN con una clave aleatoria en el .env privado antes de actualizar y reconstruir. Con una clave vacía la API queda en modo lectura. Usa HTTPS en la LAN o el túnel de Tailscale. 
+
+## Aislamiento del contenedor
+
+La imagen ya no arranca como root: el código pertenece a root y el proceso corre como `node` (1000), con sistema de archivos de solo lectura, sin capacidades, `no-new-privileges`, `/tmp` con `noexec` y una red interna sin salida a Internet. Límites: 96 MB de RAM sin swap, 32 procesos y un heap de V8 de 64 MB. Las páginas llevan una CSP estricta (solo código propio) y los PDF se sirven con `Content-Security-Policy: sandbox`, así que, aunque alguien abra uno directamente, el navegador no ejecuta sus scripts.
+
+Tras actualizar, sube un PDF normal y comprueba que se abre. Para probar la cuarentena sin riesgo, sube un PDF que contenga el texto `EICAR-STANDARD-ANTIVIRUS-TEST-FILE` y comprueba que aparece el aviso.

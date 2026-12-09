@@ -11,14 +11,19 @@
  *  - Carpetas, búsqueda global, mover/renombrar, eventos en tiempo real (SSE).
  *  - Aislamiento LAN: rechaza conexiones que no vengan de red privada.
  *  - Opcional: NASPDF_TOKEN protege las operaciones de escritura.
+ *  - Cada PDF que entra (subida o copiado a mano en library/) se analiza; lo
+ *    peligroso va a cuarentena, fuera de la biblioteca, y la interfaz avisa.
  *
  * Variables de entorno:
  *   PORT (8090) · MAX_MB (512) · LIB_DIR · ANN_DIR · NASPDF_TOKEN (vacío=off)
+ *   QUAR_DIR (cuarentena) · STATUS_DIR (resumen para Homelab, opcional)
+ *   PDF_SCAN (cuarentena | estricto | off) · SCAN_INTERVAL_H (12; 0=sin repaso)
+ *   CLAMD_SOCKET / CLAMD_HOST[:CLAMD_PORT] (opcional) · CLAMD_REQUIRED (1=sin clamd no se acepta)
  */
 'use strict';
 
 const http = require('http');
-const { timingSafeEqual } = require('node:crypto');
+const { timingSafeEqual, randomUUID } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 const { pipeline } = require('stream');
@@ -29,6 +34,11 @@ const TOKEN = process.env.NASPDF_TOKEN || '';
 const LIB_DIR = process.env.LIB_DIR || path.join(__dirname, 'library');
 const ANN_DIR = process.env.ANN_DIR || path.join(__dirname, 'annotations');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const QUAR_DIR = process.env.QUAR_DIR || path.join(__dirname, 'quarantine');
+const STATUS_DIR = process.env.STATUS_DIR || '';
+const SCAN_MODE = ['cuarentena', 'estricto', 'off'].includes(process.env.PDF_SCAN) ? process.env.PDF_SCAN : 'cuarentena';
+const SCAN_INTERVAL_H = Math.max(0, Number(process.env.SCAN_INTERVAL_H ?? 12) || 0);
+const scanner = require('./scanner');
 
 const MAX_UPLOAD = MAX_MB * 1024 * 1024;
 const MAX_ANN_BODY = 8 * 1024 * 1024;
@@ -36,9 +46,11 @@ const MAX_JSON_BODY = 64 * 1024;
 const MAX_HIGHLIGHTS = 2000;
 const MAX_RECTS = 400;
 const MAX_DEPTH = 6;
+const MAX_SSE = 32;
 
 fs.mkdirSync(LIB_DIR, { recursive: true });
 fs.mkdirSync(ANN_DIR, { recursive: true });
+fs.mkdirSync(QUAR_DIR, { recursive: true, mode: 0o700 });
 
 /* Diagnóstico de permisos de escritura: los volúmenes montados pueden tener
    otro dueño. En Docker lo arregla docker-entrypoint.sh automáticamente;
@@ -49,7 +61,7 @@ function causaEscritura(err) {
     return ' — sin permisos de escritura en el volumen (' + err.code + ')';
   return err.code ? ' (' + err.code + ')' : '';
 }
-for (const [nom, dir] of [['library', LIB_DIR], ['annotations', ANN_DIR]]) {
+for (const [nom, dir] of [['library', LIB_DIR], ['annotations', ANN_DIR], ['quarantine', QUAR_DIR]]) {
   try { fs.accessSync(dir, fs.constants.W_OK); }
   catch {
     console.log(`  ⚠ AVISO: ${nom}/ NO es escribible por este usuario (uid ${process.getuid?.() ?? process.platform}) — las escrituras fallarán`);
@@ -157,11 +169,24 @@ setInterval(() => {
 /* ------------------------------------------------------------------ *
  * Utilidades HTTP                                                     *
  * ------------------------------------------------------------------ */
+/* Cabeceras de aislamiento comunes. La CSP solo permite código propio. */
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+};
+const CSP = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; " +
+  "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; " +
+  "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
 function sendJson(res, code, obj) {
   res.writeHead(code, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
   });
   res.end(JSON.stringify(obj));
 }
@@ -213,10 +238,11 @@ function serveStatic(req, res, urlPath) {
     if (err || !st.isFile()) return sendJson(res, 404, { error: 'No encontrado' });
     const immutableVendor = rel.startsWith('vendor/');
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      ...(ext === '.html' || ext === '.svg' ? { 'Content-Security-Policy': CSP } : {}),
       'Content-Type': STATIC_TYPES[ext],
       'Content-Length': st.size,
       'Cache-Control': immutableVendor ? 'public, max-age=31536000, immutable' : 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
     });
     if (req.method === 'HEAD') return res.end();
     pipeline(fs.createReadStream(abs), res, () => {});
@@ -234,6 +260,11 @@ function serveRustPdf(req, res, rel) {
     const outgoing = { ...response.headers };
     delete outgoing.connection;
     delete outgoing['transfer-encoding'];
+    Object.assign(outgoing, {
+      'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'same-origin',
+      'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:",
+    });
     if (response.statusCode === 200 || response.statusCode === 206) {
       outgoing['content-disposition'] = `inline; filename*=UTF-8''${encodeURIComponent(rel.split('/').pop())}`;
     }
@@ -282,10 +313,12 @@ async function servePdf(req, res, rel) {
   try {
     const name = rel.split('/').pop();
     const base = {
+      ...SECURITY_HEADERS,
+      // Si alguien abre el PDF directamente, el visor nativo queda sin scripts.
+      'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:",
       'Content-Type': 'application/pdf',
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(name)}`,
     };
     const range = req.headers.range;
@@ -339,13 +372,9 @@ function listFolder(res, rel) {
         fs.stat(path.join(abs, e.name), (err2, st) => {
           if (err2 || !st.isFile()) return done();
           const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
+          scanInfo(item);
           files.push(item);
-          readAnnotation(child).then(data => {
-            if (data !== null) {
-              try { item.highlights = JSON.parse(data).highlights.length; } catch {}
-            }
-            done();
-          });
+          highlightCount(child).then(n => { if (n) item.highlights = n; done(); });
         });
       } else done();
     }
@@ -373,7 +402,9 @@ async function searchLib(res, q) {
           try { st = await fs.promises.stat(path.join(abs, e.name)); } catch {}
           if (!st) continue;
           const item = { name: e.name, path: child, size: st.size, mtime: st.mtimeMs };
-          try { item.highlights = JSON.parse(await readAnnotation(child))?.highlights?.length; } catch {}
+          scanInfo(item);
+          const n = await highlightCount(child);
+          if (n) item.highlights = n;
           out.push(item);
         }
       }
@@ -443,9 +474,23 @@ async function uploadFile(req, res, rel) {
         } finally {
           await file.close();
         }
+        let result = { level: 'ok', findings: [], engine: 'off' };
+        if (SCAN_MODE !== 'off') {
+          try { result = await scanner.scanFile(temporary); }
+          catch (e) {
+            if (e.code === 'ECLAMD') return sendJson(res, 503, { error: 'El antivirus no está disponible; inténtalo más tarde' });
+            throw e;
+          }
+          if (isDangerous(result)) {
+            await quarantine(temporary, rel, result, 'subida');
+            return sendJson(res, 422, { error: 'Bloqueado: ' + summary(result), quarantined: true,
+              reasons: result.findings.map(f => f.reason) });
+          }
+        }
         await fs.promises.link(temporary, target);
+        if (SCAN_MODE !== 'off') recordScan(rel, await fs.promises.stat(target), result);
         broadcast('files', {});
-        return sendJson(res, 200, { ok: true, path: rel });
+        return sendJson(res, 200, { ok: true, path: rel, scan: result.level, reasons: result.findings.map(f => f.reason) });
       } finally {
         await fs.promises.unlink(temporary).catch(() => {});
       }
@@ -463,10 +508,25 @@ async function deleteFile(res, rel) {
   } catch {
     return sendJson(res, 404, { error: 'PDF no encontrado' });
   }
+  if (scanIndex.delete(rel)) saveIndexSoon();
+  hlCache.delete(rel);
   await withStorageParent(ANN_DIR, rel + '.json', false, (parent, name) => fs.promises.unlink(path.join(parent, name)))
     .catch(error => { if (error.code !== 'ENOENT') console.error('Error al retirar anotación:', error.code); });
   broadcast('files', {});
   return sendJson(res, 200, { ok: true });
+}
+
+/* Recuento de subrayados en caché: evita leer y parsear cada capa (hasta 8 MB)
+   al listar carpetas. Las capas solo cambian a través de esta API. */
+const hlCache = new Map();
+async function highlightCount(rel) {
+  if (hlCache.has(rel)) return hlCache.get(rel);
+  let n = 0;
+  const data = await readAnnotation(rel);
+  if (data !== null) { try { n = JSON.parse(data).highlights.length || 0; } catch {} }
+  if (hlCache.size >= 5000) hlCache.delete(hlCache.keys().next().value);
+  hlCache.set(rel, n);
+  return n;
 }
 
 async function readAnnotation(rel) {
@@ -582,6 +642,7 @@ function putAnnotations(req, res, rel) {
       if (!clean) return sendJson(res, 400, { error: 'Formato de subrayado inválido' });
 
       saveAnnotation(rel, clean).then(() => {
+        hlCache.set(rel, clean.highlights.length);
         broadcast('annotations', { path: rel, count: clean.highlights.length });
         sendJson(res, 200, { ok: true, count: clean.highlights.length, updated: clean.updated });
       }, (error) => sendJson(res, 500, { error: 'No se pudo guardar' + causaEscritura(error) }));
@@ -595,6 +656,7 @@ async function deleteAnnotations(res, rel) {
   } catch (error) {
     if (error.code !== 'ENOENT') return sendJson(res, 500, { error: 'No se pudo borrar la anotación' });
   }
+  hlCache.delete(rel);
   broadcast('annotations', { path: rel, count: 0 });
   return sendJson(res, 200, { ok: true });
 }
@@ -621,6 +683,7 @@ async function deleteFolder(res, rel) {
   }
   await withStorageParent(ANN_DIR, rel, false,
     (directory, name) => fs.promises.rm(path.join(directory, name), { recursive: true, force: true }))
+    .then(() => hlCache.clear())
     .catch(error => { if (error.code !== 'ENOENT') console.error('Error al retirar carpeta de anotaciones:', error.code); });
   broadcast('files', {});
   return sendJson(res, 200, { ok: true });
@@ -680,6 +743,9 @@ async function moveFile(req, res, body) {
         }
         if (annotationLinked) await unlinkAnnotationName(from).catch(e => console.error('Retirada de anotación:', e.code));
       }));
+    hlCache.delete(from); hlCache.delete(to);
+    const entry = scanIndex.get(from);
+    if (entry) { scanIndex.delete(from); scanIndex.set(to, entry); saveIndexSoon(); }
     broadcast('files', {});
     return sendJson(res, 200, { ok: true, from, to });
   } catch (error) {
@@ -687,6 +753,188 @@ async function moveFile(req, res, body) {
     return sendJson(res, status, { error: status === 409 ? 'El destino ya está ocupado' : 'No se pudo mover el PDF' });
   } finally {
     moving = false;
+  }
+}
+
+
+/* ------------------------------------------------------------------ *
+ * Análisis de PDFs y cuarentena                                       *
+ * ------------------------------------------------------------------ *
+ * Índice ligero (ANN_DIR/.analisis.json): ruta -> {s, m, l, r}
+ *   s/m = tamaño y mtime analizados · l = nivel (ok|aviso|permitido)
+ *   r = motivos. Si el archivo cambia se vuelve a analizar.            */
+const INDEX_FILE = path.join(ANN_DIR, '.analisis.json');
+const scanIndex = new Map();
+try {
+  const raw = JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8'));
+  for (const [k, v] of Object.entries(raw)) if (safePath(k) && v && typeof v === 'object') scanIndex.set(k, v);
+} catch { /* índice nuevo */ }
+let indexTimer = null;
+function saveIndexSoon() {
+  if (indexTimer) return;
+  indexTimer = setTimeout(async () => {
+    indexTimer = null;
+    const tmp = INDEX_FILE + '.' + randomUUID();
+    try {
+      await fs.promises.writeFile(tmp, JSON.stringify(Object.fromEntries(scanIndex)), { mode: 0o600, flag: 'wx' });
+      await fs.promises.rename(tmp, INDEX_FILE);
+    } catch (e) {
+      fs.promises.unlink(tmp).catch(() => {});
+      console.error('No se pudo guardar el índice de análisis:', e.code);
+    }
+  }, 2000);
+  indexTimer.unref?.();
+}
+function recordScan(rel, st, result, level) {
+  scanIndex.set(rel, { s: st.size, m: Math.trunc(st.mtimeMs), l: level || result.level,
+    r: result.findings.map(f => f.reason).slice(0, 8) });
+  saveIndexSoon();
+}
+function scanInfo(item) {
+  const e = scanIndex.get(item.path);
+  if (!e || e.s !== item.size || e.m !== Math.trunc(item.mtime)) return;
+  if (e.l === 'aviso' || e.l === 'permitido') { item.scan = e.l; item.scanReasons = e.r; }
+}
+const isDangerous = (r) => r.level === 'peligro' || (SCAN_MODE === 'estricto' && r.level === 'aviso');
+
+/* Cuarentena: QUAR_DIR/<id>.bin (0600, nunca se sirve) + <id>.json con los datos. */
+const QID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+async function moveInto(source, destination) {
+  try { await fs.promises.rename(source, destination); }
+  catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    await fs.promises.copyFile(source, destination, fs.constants.COPYFILE_EXCL);
+    await fs.promises.unlink(source);
+  }
+}
+async function quarantine(sourceAbs, rel, result, origin) {
+  const id = randomUUID();
+  const st = await fs.promises.lstat(sourceAbs);
+  if (!st.isFile()) throw new Error('No es un archivo regular');
+  const data = path.join(QUAR_DIR, id + '.bin');
+  await moveInto(sourceAbs, data);
+  await fs.promises.chmod(data, 0o600).catch(() => {});
+  const meta = { id, name: rel.split('/').pop(), path: rel, size: st.size, time: Date.now(), origin,
+    engine: result.engine, findings: result.findings };
+  await fs.promises.writeFile(path.join(QUAR_DIR, id + '.json'), JSON.stringify(meta), { mode: 0o600, flag: 'wx' });
+  scanIndex.delete(rel);
+  saveIndexSoon();
+  console.warn(`[CUARENTENA] ${new Date().toISOString()} ${rel} (${origin}): ${result.findings.map(f => f.reason).join('; ')}`);
+  const items = await listQuarantine();
+  writeStatus(items);
+  broadcast('quarantine', { count: items.length, name: meta.name, reason: summary(result), origin });
+  return meta;
+}
+const summary = (r) => (r.findings.find(f => f.level === 'peligro') || r.findings[0] || { reason: 'Riesgo detectado' }).reason;
+
+async function listQuarantine() {
+  let names;
+  try { names = await fs.promises.readdir(QUAR_DIR); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    if (!n.endsWith('.json') || !QID.test(n.slice(0, -5))) continue;
+    try {
+      const m = JSON.parse(await fs.promises.readFile(path.join(QUAR_DIR, n), 'utf8'));
+      out.push({ id: m.id, name: m.name, path: m.path, size: m.size, time: m.time, origin: m.origin,
+        reasons: (m.findings || []).map(f => f.reason) });
+    } catch { /* metadatos dañados: se ignoran */ }
+  }
+  return out.sort((a, b) => b.time - a.time);
+}
+
+/* Resumen pequeño para el Monitor de Homelab (directorio aparte, sin malware). */
+function writeStatus(items) {
+  if (!STATUS_DIR) return;
+  const body = JSON.stringify({ updated: Math.floor(Date.now() / 1000), quarantined: items.length,
+    last: items.slice(0, 10).map(i => ({ name: i.name, reason: i.reasons[0] || '', time: Math.floor(i.time / 1000) })) });
+  const target = path.join(STATUS_DIR, 'cuarentena.json');
+  const tmp = target + '.' + randomUUID();
+  fs.promises.writeFile(tmp, body, { mode: 0o644, flag: 'wx' })
+    .then(() => fs.promises.rename(tmp, target))
+    .catch((e) => { fs.promises.unlink(tmp).catch(() => {}); console.error('Resumen de cuarentena:', e.code); });
+}
+
+async function deleteQuarantined(res, id) {
+  if (!QID.test(id)) return sendJson(res, 400, { error: 'Identificador inválido' });
+  await fs.promises.unlink(path.join(QUAR_DIR, id + '.bin')).catch(() => {});
+  try { await fs.promises.unlink(path.join(QUAR_DIR, id + '.json')); }
+  catch { return sendJson(res, 404, { error: 'No está en cuarentena' }); }
+  const items = await listQuarantine();
+  writeStatus(items);
+  broadcast('quarantine', { count: items.length });
+  return sendJson(res, 200, { ok: true, count: items.length });
+}
+
+/* Restaurar = decisión consciente del usuario: el archivo queda marcado como
+   «permitido» y el repaso periódico no vuelve a moverlo mientras no cambie. */
+async function restoreQuarantined(res, id) {
+  if (!QID.test(id)) return sendJson(res, 400, { error: 'Identificador inválido' });
+  let meta;
+  try { meta = JSON.parse(await fs.promises.readFile(path.join(QUAR_DIR, id + '.json'), 'utf8')); }
+  catch { return sendJson(res, 404, { error: 'No está en cuarentena' }); }
+  const rel = safePath(meta.path);
+  if (!rel) return sendJson(res, 400, { error: 'Ruta original inválida' });
+  const data = path.join(QUAR_DIR, id + '.bin');
+  try {
+    await withStorageParent(LIB_DIR, rel, true, async (dir, name) => {
+      const target = path.join(dir, name);
+      await fs.promises.copyFile(data, target, fs.constants.COPYFILE_EXCL);
+      await fs.promises.chmod(target, 0o644).catch(() => {});
+      const st = await fs.promises.stat(target);
+      recordScan(rel, st, { findings: (meta.findings || []) }, 'permitido');
+    });
+  } catch (error) {
+    if (error.code === 'EEXIST') return sendJson(res, 409, { error: 'Ya existe un PDF con ese nombre en su carpeta original' });
+    return sendJson(res, 500, { error: 'No se pudo restaurar' + causaEscritura(error) });
+  }
+  await fs.promises.unlink(data).catch(() => {});
+  await fs.promises.unlink(path.join(QUAR_DIR, id + '.json')).catch(() => {});
+  const items = await listQuarantine();
+  writeStatus(items);
+  broadcast('quarantine', { count: items.length });
+  broadcast('files', {});
+  return sendJson(res, 200, { ok: true, path: rel, count: items.length });
+}
+
+/* Repaso de la biblioteca: analiza (de uno en uno) los PDF nuevos o cambiados,
+   p. ej. los copiados a mano en library/ sin pasar por la web. */
+let sweeping = false;
+async function sweepLibrary() {
+  if (SCAN_MODE === 'off' || sweeping) return;
+  sweeping = true;
+  const seen = new Set();
+  let scanned = 0, moved = 0;
+  try {
+    await (async function walk(rel, depth) {
+      let entries;
+      try { entries = await fs.promises.readdir(rel ? libAbs(rel) : LIB_DIR, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (e.name.startsWith('.')) continue;
+        const child = rel ? rel + '/' + e.name : e.name;
+        if (e.isDirectory() && depth < MAX_DEPTH) { await walk(child, depth + 1); continue; }
+        if (!e.isFile() || !/\.pdf$/i.test(e.name) || !safePath(child)) continue;
+        seen.add(child);
+        try {
+          await withStorageParent(LIB_DIR, child, false, async (dir, name) => {
+            const abs = path.join(dir, name);
+            const st = await fs.promises.lstat(abs);
+            if (!st.isFile()) return;
+            const prev = scanIndex.get(child);
+            if (prev && prev.s === st.size && prev.m === Math.trunc(st.mtimeMs)) return;
+            const result = await scanner.scanFile(abs);
+            scanned++;
+            if (isDangerous(result)) { await quarantine(abs, child, result, 'biblioteca'); moved++; }
+            else recordScan(child, st, result);
+          });
+        } catch (err) { if (err.code !== 'ENOENT') console.error('Repaso:', child, err.code || err.message); }
+      }
+    })('', 0);
+    for (const k of scanIndex.keys()) if (!seen.has(k)) scanIndex.delete(k);
+    saveIndexSoon();
+    if (moved) broadcast('files', {});
+    if (scanned) console.log(`  Repaso de la biblioteca: ${scanned} analizados, ${moved} en cuarentena`);
+  } finally {
+    sweeping = false;
   }
 }
 
@@ -707,10 +955,12 @@ async function handle(req, res) {
   }
 
   if (p === '/api/config' && method === 'GET') {
-    return sendJson(res, 200, { auth: !!TOKEN, maxMB: MAX_MB });
+    return sendJson(res, 200, { auth: !!TOKEN, maxMB: MAX_MB, scan: SCAN_MODE, clamav: scanner.clamdEnabled(),
+      quarantined: (await listQuarantine()).length });
   }
 
   if (p === '/api/events' && method === 'GET') {
+    if (sseClients.size >= MAX_SSE) return sendJson(res, 503, { error: 'Demasiadas pestañas abiertas' });
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-store',
@@ -763,6 +1013,15 @@ async function handle(req, res) {
       if (method === 'DELETE') return deleteAnnotations(res, rel);
       return sendJson(res, 405, { error: 'Método no permitido' });
     }
+    if (p === '/api/quarantine' && method === 'GET') {
+      const items = await listQuarantine();
+      return sendJson(res, 200, { items, count: items.length });
+    }
+    if ((m = p.match(/^\/api\/quarantine\/([0-9a-f-]{36})(\/restore)?$/))) {
+      if (method === 'DELETE' && !m[2]) return deleteQuarantined(res, m[1]);
+      if (method === 'POST' && m[2]) return restoreQuarantined(res, m[1]);
+      return sendJson(res, 405, { error: 'Método no permitido' });
+    }
     if ((m = p.match(/^\/api\/folders\/(.+)$/))) {
       const rel = safePath(m[1], { mustPdf: false });
       if (method === 'DELETE') return deleteFolder(res, rel);
@@ -802,7 +1061,17 @@ const server = http.createServer((req, res) => {
   });
 });
 
+server.headersTimeout = 20000;
+server.requestTimeout = 30 * 60 * 1000; // subidas grandes por Wi-Fi lenta
+server.keepAliveTimeout = 5000;
+server.maxHeadersCount = 64;
+
 if (require.main === module) {
+  if (SCAN_MODE !== 'off') {
+    setTimeout(() => { sweepLibrary().catch(e => console.error('Repaso:', e.message)); }, 30000).unref();
+    if (SCAN_INTERVAL_H > 0) setInterval(() => { sweepLibrary().catch(e => console.error('Repaso:', e.message)); }, SCAN_INTERVAL_H * 3600000).unref();
+  }
+  listQuarantine().then(writeStatus);
   server.listen(PORT, () => {
     console.log('');
     console.log('  Mi Drive listo');
@@ -810,7 +1079,8 @@ if (require.main === module) {
     console.log(`  Usuario:     uid ${process.getuid?.() ?? process.platform}`);
     console.log(`  Biblioteca:  ${LIB_DIR}`);
     console.log(`  Subrayados:  ${ANN_DIR}`);
-    console.log(`  Token de escritura: ${TOKEN ? 'ACTIVADO' : 'desactivado (confianza LAN)'}`);
+    console.log(`  Token de escritura: ${TOKEN ? 'ACTIVADO' : 'desactivado (modo lectura)'}`);
+    console.log(`  Análisis de PDF: ${SCAN_MODE}${scanner.clamdEnabled() ? ' + ClamAV' : ''} · cuarentena en ${QUAR_DIR}`);
     console.log('  Acceso:      http://<TU-IP-LAN>:' + PORT + '   (redes no locales => bloqueadas)');
     console.log('');
   });
@@ -818,4 +1088,4 @@ if (require.main === module) {
   process.on('SIGTERM', () => { server.close(() => process.exit(0)); process.exit(0); });
 }
 
-module.exports = { isLan, safePath, validateLayer, server };
+module.exports = { isLan, safePath, validateLayer, server, sweepLibrary };

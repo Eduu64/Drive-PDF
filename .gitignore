@@ -1,0 +1,6 @@
+library/
+annotations/
+quarantine/
+estado/
+.env
+node_modules/

@@ -3,25 +3,35 @@ services:
     build: .
     container_name: mi_drive
     user: "1000:1000"
-    entrypoint: ["node", "server.js"]
     cap_drop: [ALL]
-    pids_limit: 64
+    pids_limit: 32
     cpus: "1.0"
     environment:
     - NASPDF_TOKEN=${NASPDF_TOKEN:-}
     - PORT=8090
     - MAX_MB=512
+    # Análisis de cada PDF que entra: cuarentena (por defecto) | estricto | off
+    - PDF_SCAN=${PDF_SCAN:-cuarentena}
+    - SCAN_INTERVAL_H=12
+    - STATUS_DIR=/app/estado
     volumes:
     - ./library:/app/library
     - ./annotations:/app/annotations
+    # Cuarentena aparte (fuera de la biblioteca y de las copias de seguridad)
+    - ./quarantine:/app/quarantine
+    # Resumen pequeño (cuarentena.json) que el Monitor de Homelab puede leer
+    - ./estado:/app/estado
     networks:
       interna:
         aliases:
         - drive
-    mem_limit: 192m
+    # Presupuesto: todo el servidor por debajo de 800 MB. Node con heap acotado
+    # medido: ~30 MB subiendo y analizando un PDF de 300 MB; 96m deja margen para subidas grandes en streaming.
+    mem_limit: 96m
+    memswap_limit: 96m
     read_only: true
     tmpfs:
-    - /tmp:size=64m
+    - /tmp:rw,noexec,nosuid,nodev,size=8m
     security_opt:
     - no-new-privileges:true
     healthcheck:
