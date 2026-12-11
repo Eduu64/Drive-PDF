@@ -190,6 +190,13 @@ async function api(pathname, opts = {}) {
   } catch {
     throw new Error('Sin conexión con el servidor');
   }
+  // En Homelab, si la sesión ha caducado (o se reinició el servicio de acceso), Nginx
+  // redirige a /_login y fetch recibe la página de acceso en HTML en lugar de JSON.
+  if (res.redirected && new URL(res.url).pathname === '/_login') {
+    const e = new Error('La sesión de Homelab ha caducado. Vuelve a entrar con tu código para seguir.');
+    e.session = true;
+    throw e;
+  }
   if (res.status === 401) {
     // token ausente o incorrecto: preguntar una vez y reintentar
     const asked = prompt('Escribe la clave de escritura (en Homelab, el código de 6 dígitos del autenticador):');
@@ -205,7 +212,11 @@ async function api(pathname, opts = {}) {
     e.status = res.status;
     throw e;
   }
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    throw new Error('El servidor ha respondido algo inesperado (' + res.status + '). Recarga la página.');
+  }
 }
 
 /* comprueba si el servidor exige token y lo pide antes de la primera escritura */
