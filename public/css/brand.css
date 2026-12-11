@@ -181,3 +181,18 @@ body { font-size: 1rem; }
   .btn-primary { border-color: ButtonText; box-shadow: none; }
   .rc-dots button::before { background: CanvasText; }
 }
+
+/* Pantallas grandes: la biblioteca ya ocupa todo el ancho; aquí solo crecen
+   las tarjetas y la barra lateral para que no se queden diminutas en 2560 px. */
+@media (min-width: 1800px) {
+  :root { --sidebar-w: 17rem; }
+  .items.is-grid { --cols-min: 14.5rem; gap: 1.6rem; }
+  .rc-track { grid-auto-columns: 17.5rem; gap: 1.4rem; }
+  .search { max-width: 44rem; }
+}
+@media (min-width: 2200px) {
+  :root { --sidebar-w: 18.5rem; }
+  .items.is-grid { --cols-min: 16.5rem; }
+  .rc-track { grid-auto-columns: 19.5rem; }
+  .is-list .item-card { min-height: 3.4rem; font-size: 1.05rem; }
+}
