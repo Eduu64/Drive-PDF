@@ -178,7 +178,8 @@ async function load({ silent = false } = {}) {
     render(silent);
   } catch (e) {
     if (seq !== loadSeq) return;
-    showError(e.message);
+    showError(e.message, e.session);
+    if (e.session) return;
   }
   refreshFolders();
   loadRecents();
@@ -294,12 +295,14 @@ function actionBtn(label, icon, fn, primary = true) {
   b.addEventListener('click', fn);
   return b;
 }
-function showError(msg) {
+function showError(msg, session = false) {
   itemsEl.hidden = true;
   itemsEl.setAttribute('aria-busy', 'false');
   itemsEl.replaceChildren();
   selbar.hidden = true;
-  stateEl.replaceChildren(stateBlock(IC.alert, 'No se pudo cargar', msg, [actionBtn('Reintentar', '', () => load())]));
+  // Sesión caducada: recargar lleva al acceso de Homelab y después vuelve a esta carpeta.
+  const btn = session ? actionBtn('Volver a entrar', '', () => location.reload()) : actionBtn('Reintentar', '', () => load());
+  stateEl.replaceChildren(stateBlock(IC.alert, session ? 'Sesión caducada' : 'No se pudo cargar', msg, [btn]));
   announce('Error: ' + msg);
 }
 function showEmpty() {
