@@ -181,6 +181,83 @@ async function load({ silent = false } = {}) {
     showError(e.message);
   }
   refreshFolders();
+  loadRecents();
+}
+
+/* ==========================================================================
+   Carrusel «Recientes» (solo en la raíz de la biblioteca y sin búsqueda).
+   Usa la búsqueda existente (todos los .pdf) y la guarda 60 s para no
+   recorrer el disco en cada recarga.
+   ========================================================================== */
+const rcEl = $('#recents'), rcTrack = $('#rc-track'), rcDots = $('#rc-dots'), rcPrev = $('#rc-prev'), rcNext = $('#rc-next');
+const rc = { seq: 0, at: 0, files: null };
+function recentsStale() { rc.at = 0; }
+async function loadRecents() {
+  if (!rcEl) return;
+  if (state.query || state.cwd) { rcEl.hidden = true; return; }
+  const seq = ++rc.seq;
+  if (!rc.files || Date.now() - rc.at > 60000) {
+    try {
+      const r = await api('/api/search?q=.pdf');
+      rc.files = (r.files || []).slice().sort((a, b) => b.mtime - a.mtime).slice(0, 10);
+      rc.at = Date.now();
+    } catch { rc.files = rc.files || []; }
+  }
+  if (seq !== rc.seq || state.query || state.cwd) return;
+  if (!rc.files.length) { rcEl.hidden = true; return; }
+  rcTrack.replaceChildren(...rc.files.map(buildRecent));
+  rcDots.replaceChildren(...rc.files.map((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Ir a «' + f.name + '»');
+    b.addEventListener('click', () => rcGo(i));
+    return b;
+  }));
+  rcEl.hidden = false;
+  if (rcTrack.scrollTo) rcTrack.scrollTo({ left: 0 });
+  rcSync();
+}
+function buildRecent(f) {
+  const li = document.createElement('li');
+  li.className = 'rc-item';
+  const route = parentOf(f.path);
+  li.innerHTML = '<a class="rc-card"><div class="rc-cover" aria-hidden="true">' + (window.ART ? window.ART.cover(f.name, f.highlights) : IC.logo) + '</div>' +
+    '<div class="rc-body"><strong class="rc-name"></strong><span class="rc-meta"><span class="rc-where"></span>' +
+    '<time datetime="' + new Date(f.mtime).toISOString() + '">' + fmtDate(f.mtime) + '</time>' +
+    (f.highlights ? '<span class="badge-hl">' + IC.pen + '<span>' + plural(f.highlights, 'subrayado', 'subrayados') + '</span></span>' : '') +
+    '</span></div></a>';
+  li.querySelector('.rc-card').href = viewerHref(f.path);
+  li.querySelector('.rc-name').textContent = f.name.replace(/\.pdf$/i, '');
+  li.querySelector('.rc-where').textContent = route || 'Biblioteca';
+  return li;
+}
+function rcStep() { const a = rcTrack.children[0], b = rcTrack.children[1]; return a && b ? b.offsetLeft - a.offsetLeft : (a ? a.offsetWidth : 1) || 1; }
+function rcIndex() { return Math.round(rcTrack.scrollLeft / rcStep()); }
+function rcGo(i) {
+  const n = rcTrack.children.length;
+  i = Math.max(0, Math.min(n - 1, i));
+  if (rcTrack.scrollTo) rcTrack.scrollTo({ left: i * rcStep(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+function rcSync() {
+  if (!rcEl || rcEl.hidden) return;
+  const max = rcTrack.scrollWidth - rcTrack.clientWidth, x = rcTrack.scrollLeft;
+  const n = rcTrack.children.length, cur = x >= max - 4 ? n - 1 : rcIndex();
+  rcPrev.disabled = x < 4;
+  rcNext.disabled = x >= max - 4;
+  rcTrack.classList.toggle('fade-start', x > 4);
+  rcTrack.classList.toggle('fade-end', x < max - 4);
+  rcEl.classList.toggle('no-scroll', max < 4);
+  [...rcDots.children].forEach((b, j) => b.setAttribute('aria-current', String(j === cur)));
+}
+if (rcEl) {
+  rcPrev.addEventListener('click', () => rcGo(rcIndex() - 1));
+  rcNext.addEventListener('click', () => rcGo(rcIndex() + 1));
+  rcTrack.addEventListener('scroll', rcSync, { passive: true });
+  rcTrack.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); rcGo(rcIndex() + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); rcGo(rcIndex() - 1); }
+  });
+  window.addEventListener('resize', rcSync);
 }
 
 function skeletonItem() {
@@ -198,7 +275,8 @@ function showLoading() {
   selbar.hidden = true;
 }
 
-function stateBlock(icon, title, text, buttons) {
+function stateBlock(icon, title, text, buttons, art) {
+  if (art && window.ART) icon = window.ART.empty(art);
   const d = document.createElement('div');
   d.className = 'state';
   d.innerHTML = icon + '<h2></h2><p></p>';
@@ -230,13 +308,13 @@ function showEmpty() {
   let block;
   if (state.query) {
     block = stateBlock(IC.search, 'Sin resultados', 'Ningún documento coincide con «' + state.query + '».',
-      [actionBtn('Borrar búsqueda', '', () => clearSearch(), false)]);
+      [actionBtn('Borrar búsqueda', '', () => clearSearch(), false)], 'search');
   } else if (!state.cwd) {
     block = stateBlock(IC.upload, 'Tu biblioteca está vacía', 'Sube tu primer PDF con el botón o arrastrándolo a esta ventana.',
-      [actionBtn('Subir PDF', IC.upload, () => openUpload())]);
+      [actionBtn('Subir PDF', IC.upload, () => openUpload())], 'library');
   } else {
     block = stateBlock(IC.folder, 'Esta carpeta está vacía', 'Sube PDF aquí o arrástralos a esta ventana.',
-      [actionBtn('Subir PDF', IC.upload, () => openUpload())]);
+      [actionBtn('Subir PDF', IC.upload, () => openUpload())], 'folder');
   }
   stateEl.replaceChildren(block);
 }
@@ -290,6 +368,7 @@ function render(silent) {
   const frag = document.createDocumentFragment();
   folders.forEach((f) => frag.append(buildFolder(f)));
   files.forEach((f) => frag.append(buildFile(f)));
+  [...frag.children].forEach((li, i) => li.style.setProperty('--i', Math.min(i, 14)));
   itemsEl.append(frag);
   updateSelection(false);
   if (restore && restore.cls) {
@@ -314,7 +393,7 @@ function buildFolder(f) {
   li.dataset.path = f.path;
   li.innerHTML =
     '<div class="item-card" data-ft="folder">' +
-      '<div class="item-preview" aria-hidden="true">' + IC.folder + '</div>' +
+      '<div class="item-preview" aria-hidden="true">' + (window.ART ? window.ART.folder() : IC.folder) + '</div>' +
       '<div class="item-foot"><span class="item-ic" aria-hidden="true">' + IC.folder + '</span>' +
       '<div class="item-text"><a class="item-link"><span></span></a>' +
       '<span class="item-meta" id="m' + id + '"><span class="m-size">Carpeta</span></span></div>' +
@@ -341,7 +420,7 @@ function buildFile(f) {
   li.dataset.path = f.path;
   li.innerHTML =
     '<div class="item-card" data-ft="' + kind + '">' +
-      '<div class="item-preview" aria-hidden="true">' + fileIcon(kind) + (ext ? '<span class="ft-tag">' + ext + '</span>' : '') + '</div>' +
+      '<div class="item-preview" aria-hidden="true">' + (window.ART && kind === 'pdf' ? window.ART.cover(f.name, hl) : fileIcon(kind)) + (ext ? '<span class="ft-tag">' + ext + '</span>' : '') + '</div>' +
       '<label class="sel"><input type="checkbox" class="sel-input"><span class="sel-box" aria-hidden="true">' + IC.check + '</span></label>' +
       '<div class="item-foot"><span class="item-ic" aria-hidden="true">' + fileIcon(kind) + '</span>' +
       '<div class="item-text"><a class="item-link"><span></span></a>' +
@@ -584,7 +663,7 @@ function confirmBox({ title, message, confirm, danger = false, trigger }) {
    Acciones sobre carpetas y documentos
    ========================================================================== */
 const apiPath = (p) => '/api/files/' + encodeURIComponent(p);
-const afterChange = () => load({ silent: true });
+const afterChange = () => { recentsStale(); return load({ silent: true }); };
 
 async function createFolder(trigger) {
   const name = await askName({ title: 'Nueva carpeta', label: 'Nombre de la carpeta', confirm: 'Crear', trigger });

@@ -8,6 +8,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/drive.css">
+  <link rel="stylesheet" href="/css/brand.css">
+  <link rel="preload" href="/fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <!-- common.js va en <head> (bloqueante y local) para fijar el tema antes del primer pintado -->
   <script src="/js/common.js"></script>
 </head>
@@ -57,6 +59,9 @@
         <nav aria-labelledby="sb-title">
           <ul class="tree" id="tree" role="list"></ul>
         </nav>
+        <div class="sb-guard" id="sb-guard">
+          <p><strong>Vigía está de guardia</strong><span>Revisa cada PDF que subes antes de guardarlo.</span></p>
+        </div>
       </aside>
 
       <!-- ===== Contenido ===== -->
@@ -82,6 +87,19 @@
             </div>
           </div>
         </div>
+
+        <section class="recents" id="recents" aria-roledescription="carrusel" aria-labelledby="rc-title" hidden>
+          <div class="rc-head">
+            <h2 class="rc-title" id="rc-title">Recientes</h2>
+            <p class="rc-sub">Los últimos PDF que han entrado o cambiado.</p>
+            <div class="rc-nav">
+              <button type="button" class="rc-btn" id="rc-prev" aria-label="Anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+              <button type="button" class="rc-btn" id="rc-next" aria-label="Siguientes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+          </div>
+          <ul class="rc-track" id="rc-track" role="list" tabindex="0" aria-label="Documentos recientes; usa las flechas para desplazarte"></ul>
+          <div class="rc-dots" id="rc-dots"></div>
+        </section>
 
         <div class="selbar" id="selbar" role="region" aria-label="Acciones de selección" hidden>
           <span class="sel-count" id="sel-count"></span>
@@ -204,5 +222,6 @@
   <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
 
   <script src="/js/drive.js"></script>
+  <script src="/js/art.js"></script>
 </body>
 </html>
