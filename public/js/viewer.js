@@ -806,6 +806,12 @@ async function boot() {
     const vp1 = p1.getViewport({ scale: 1 });
     unitWidth = vp1.width;
     unitHeight = vp1.height;
+    // En pantallas estrechas el 120 % no cabe: la página se ajusta al ancho disponible.
+    const avail = scrollEl.clientWidth - 32;
+    if (avail > 0 && unitWidth * scale > avail) {
+      scale = Math.max(0.5, Math.floor(avail / unitWidth * 10) / 10);
+      $('#zoom-pct').textContent = Math.round(scale * 100) + '%';
+    }
     $('#pages-col .loading')?.remove();
 
     currentPage = 1;

@@ -280,7 +280,8 @@ a.crumb:hover { background: var(--accent-soft); color: var(--crumb-fg-hover); }
 .is-list .item-foot { flex: 1; min-width: 0; align-items: center; padding: var(--space-1) var(--space-1) var(--space-1) 0; }
 .is-list .item-link { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
 .is-list .item-menu { margin-top: 0; }
-@media (min-width: 48em) {
+/* Fecha y tamaño en columnas solo cuando sobra ancho; en tableta van bajo el nombre */
+@media (min-width: 64em) {
   .is-list .item-text { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); }
   .is-list .item-meta { flex-wrap: nowrap; justify-content: flex-end; }
   .is-list .m-date { order: 1; min-width: 6.5rem; }

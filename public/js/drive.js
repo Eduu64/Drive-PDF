@@ -207,13 +207,7 @@ async function loadRecents() {
   if (seq !== rc.seq || state.query || state.cwd) return;
   if (!rc.files.length) { rcEl.hidden = true; return; }
   rcTrack.replaceChildren(...rc.files.map(buildRecent));
-  rcDots.replaceChildren(...rc.files.map((f, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('aria-label', 'Ir a «' + f.name + '»');
-    b.addEventListener('click', () => rcGo(i));
-    return b;
-  }));
+  rcDots.replaceChildren();
   rcEl.hidden = false;
   if (rcTrack.scrollTo) rcTrack.scrollTo({ left: 0 });
   rcSync();
@@ -232,17 +226,42 @@ function buildRecent(f) {
   li.querySelector('.rc-where').textContent = route || 'Biblioteca';
   return li;
 }
-function rcStep() { const a = rcTrack.children[0], b = rcTrack.children[1]; return a && b ? b.offsetLeft - a.offsetLeft : (a ? a.offsetWidth : 1) || 1; }
-function rcIndex() { return Math.round(rcTrack.scrollLeft / rcStep()); }
+/* Paradas reales del scroll: si caben varias portadas, las últimas comparten la posición
+   final. Hay un punto por parada, no por documento, y se recalculan al redimensionar. */
+function rcStops() {
+  const items = [...rcTrack.children];
+  if (!items.length) return [];
+  const max = Math.max(0, rcTrack.scrollWidth - rcTrack.clientWidth), base = items[0].offsetLeft, out = [];
+  for (const it of items) {
+    const x = Math.min(max, it.offsetLeft - base);
+    if (!out.length || x - out[out.length - 1] > 4) out.push(x);
+  }
+  if (max - out[out.length - 1] > 4) out.push(max);
+  return out;
+}
+function rcIndex() {
+  const s = rcStops(), x = rcTrack.scrollLeft;
+  return s.reduce((m, v, i) => (Math.abs(v - x) < Math.abs(s[m] - x) ? i : m), 0);
+}
 function rcGo(i) {
-  const n = rcTrack.children.length;
-  i = Math.max(0, Math.min(n - 1, i));
-  if (rcTrack.scrollTo) rcTrack.scrollTo({ left: i * rcStep(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const s = rcStops();
+  if (!s.length) return;
+  i = Math.max(0, Math.min(s.length - 1, i));
+  if (rcTrack.scrollTo) rcTrack.scrollTo({ left: s[i], behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 function rcSync() {
   if (!rcEl || rcEl.hidden) return;
   const max = rcTrack.scrollWidth - rcTrack.clientWidth, x = rcTrack.scrollLeft;
-  const n = rcTrack.children.length, cur = x >= max - 4 ? n - 1 : rcIndex();
+  const s = rcStops(), cur = rcIndex();
+  if (rcDots.children.length !== s.length) {
+    rcDots.replaceChildren(...s.map((_, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Ir a la posición ' + (i + 1) + ' de ' + s.length);
+      b.addEventListener('click', () => rcGo(i));
+      return b;
+    }));
+  }
   rcPrev.disabled = x < 4;
   rcNext.disabled = x >= max - 4;
   rcTrack.classList.toggle('fade-start', x > 4);
