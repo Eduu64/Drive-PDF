@@ -192,7 +192,7 @@ async function api(pathname, opts = {}) {
   }
   if (res.status === 401) {
     // token ausente o incorrecto: preguntar una vez y reintentar
-    const asked = prompt('Esta Mi Drive pide TOKEN DE ESCRITURA (variable NASPDF_TOKEN del servidor):');
+    const asked = prompt('Escribe la clave de escritura (en Homelab, el código de 6 dígitos del autenticador):');
     if (asked !== null) {
       localStorage.setItem('naspdf-token', asked.trim());
       return api(pathname, opts);
@@ -213,7 +213,7 @@ async function ensureAuth() {
   try {
     const cfg = await api('/api/config');
     if (cfg.auth && !localStorage.getItem('naspdf-token')) {
-      const asked = prompt('Esta Mi Drive pide TOKEN DE ESCRITURA (variable NASPDF_TOKEN del servidor):');
+      const asked = prompt('Escribe la clave de escritura (en Homelab, el código de 6 dígitos del autenticador):');
       if (asked !== null) localStorage.setItem('naspdf-token', asked.trim());
     }
   } catch {}
