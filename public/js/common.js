@@ -212,10 +212,11 @@ async function api(pathname, opts = {}) {
     e.status = res.status;
     throw e;
   }
-  if (!/json/i.test(res.headers.get('content-type') || '')) {
+  try {
+    return await res.json();
+  } catch {
     throw new Error('El servidor ha respondido algo inesperado (' + res.status + '). Recarga la página.');
   }
-  return res.json();
 }
 
 /* comprueba si el servidor exige token y lo pide antes de la primera escritura */
