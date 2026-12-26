@@ -712,9 +712,10 @@ scrollEl.addEventListener('scroll', () => {
     renderWindow();
     const prev = currentPage;
     currentPage = numPages
-      ? Math.min(numPages, Math.max(1, Math.floor(scrollTop / rowHeight()) + 1))
+      ? Math.min(numPages, Math.max(1, Math.floor((scrollTop + 2) / rowHeight()) + 1))
       : 1;
     if (prev !== currentPage) {
+      if (numPages && !leaving) LECTURA.save(fileName, currentPage, numPages);
       updatePageControls();
       if (!editingPageInput) pageInput.value = String(currentPage);
       const active = thumbRefs.get(currentPage);
@@ -814,18 +815,24 @@ async function boot() {
     }
     $('#pages-col .loading')?.remove();
 
-    currentPage = 1;
-    pageInput.value = '1';
+    const last = LECTURA.get(fileName);
+    currentPage = last && last.p > 1 && last.p <= numPages ? last.p : 1;
+    pageInput.value = String(currentPage);
     updatePageControls();
     if (EDIT) {
       highlightToggle.disabled = false;
       toggleHighlightPanel(matchMedia('(min-width: 64em)').matches);
     }
     layoutPlaceholders();
+    if (currentPage > 1) {
+      scrollEl.scrollTop = (currentPage - 1) * rowHeight() + 1;
+      scrollTop = scrollEl.scrollTop;
+      toast('Sigues en la página ' + currentPage);
+    }
     renderWindow();
     buildThumbs();
-    const t1 = thumbRefs.get(1);
-    if (t1) t1.classList.add('active');
+    const t1 = thumbRefs.get(currentPage);
+    if (t1) { t1.classList.add('active'); t1.scrollIntoView({ block: 'nearest' }); }
   } catch (e) {
     if (leaving) return;
     const error = document.createElement('p');

@@ -41,7 +41,7 @@ function announce(msg) {
 
 const state = {
   cwd: cwdFromHash(),
-  view: store.get('naspdf-view') === 'grid' ? 'grid' : 'list',
+  view: store.get('naspdf-view') === 'list' ? 'list' : 'grid',
   query: '',
   listing: { folders: [], files: [] },
   byPath: new Map(),
@@ -191,20 +191,24 @@ async function load({ silent = false } = {}) {
    recorrer el disco en cada recarga.
    ========================================================================== */
 const rcEl = $('#recents'), rcTrack = $('#rc-track'), rcDots = $('#rc-dots'), rcPrev = $('#rc-prev'), rcNext = $('#rc-next');
-const rc = { seq: 0, at: 0, files: null };
+const rc = { seq: 0, at: 0, files: null, all: [] };
+const sgEl = $('#seguir'), sgList = $('#sg-list');
+$('#a-homelab').href = 'https://' + location.hostname + '/';
 function recentsStale() { rc.at = 0; }
 async function loadRecents() {
   if (!rcEl) return;
-  if (state.query || state.cwd) { rcEl.hidden = true; return; }
+  if (state.query || state.cwd) { rcEl.hidden = sgEl.hidden = true; return; }
   const seq = ++rc.seq;
   if (!rc.files || Date.now() - rc.at > 60000) {
     try {
       const r = await api('/api/search?q=.pdf');
-      rc.files = (r.files || []).slice().sort((a, b) => b.mtime - a.mtime).slice(0, 10);
+      rc.all = r.files || [];
+      rc.files = rc.all.slice().sort((a, b) => b.mtime - a.mtime).slice(0, 10);
       rc.at = Date.now();
     } catch { rc.files = rc.files || []; }
   }
   if (seq !== rc.seq || state.query || state.cwd) return;
+  renderReading();
   if (!rc.files.length) { rcEl.hidden = true; return; }
   rcTrack.replaceChildren(...rc.files.map(buildRecent));
   rcDots.replaceChildren();
@@ -212,6 +216,27 @@ async function loadRecents() {
   if (rcTrack.scrollTo) rcTrack.scrollTo({ left: 0 });
   rcSync();
 }
+/* «Seguir leyendo»: lo empezado y no terminado en este navegador. */
+function renderReading() {
+  const byPath = new Map(rc.all.map((f) => [f.path, f]));
+  const open = Object.entries(LECTURA.all())
+    .filter(([p, r]) => byPath.has(p) && r.p > 1 && r.p < r.n)
+    .sort((a, b) => b[1].at - a[1].at).slice(0, 3);
+  sgEl.hidden = !open.length;
+  sgList.replaceChildren(...open.map(([p, r]) => {
+    const f = byPath.get(p), li = document.createElement('li');
+    li.innerHTML = '<a class="sg-card"><span class="sg-cover" aria-hidden="true">' + (window.ART ? window.ART.cover(f.name, f.highlights) : IC.logo) + '</span>' +
+      '<span class="sg-text"><strong></strong><span class="sg-page"></span><progress max="100" aria-hidden="true"></progress></span></a>';
+    li.querySelector('a').href = viewerHref(p);
+    li.querySelector('strong').textContent = f.name.replace(/\.pdf$/i, '');
+    li.querySelector('.sg-page').textContent = 'Página ' + r.p + ' de ' + r.n;
+    li.querySelector('progress').value = Math.round(r.p / r.n * 100);
+    PORTADAS.watch(li.querySelector('.sg-cover'), f);
+    return li;
+  }));
+}
+// Al volver del visor con «atrás» la página puede salir de la memoria del navegador.
+window.addEventListener('pageshow', (e) => { if (e.persisted && !state.query && !state.cwd) renderReading(); });
 function buildRecent(f) {
   const li = document.createElement('li');
   li.className = 'rc-item';
@@ -224,6 +249,7 @@ function buildRecent(f) {
   li.querySelector('.rc-card').href = viewerHref(f.path);
   li.querySelector('.rc-name').textContent = f.name.replace(/\.pdf$/i, '');
   li.querySelector('.rc-where').textContent = route || 'Biblioteca';
+  PORTADAS.watch(li.querySelector('.rc-cover'), f);
   return li;
 }
 /* Paradas reales del scroll: si caben varias portadas, las últimas comparten la posición
@@ -344,7 +370,7 @@ function showEmpty() {
 function renderCrumbs() {
   const ol = crumbsEl.querySelector('ol');
   ol.replaceChildren();
-  crumbsEl.hidden = !!state.query;
+  crumbsEl.hidden = !!state.query || !state.cwd; // en la raíz solo repetiría el título
   resultsTitle.hidden = !state.query;
   if (state.query) { resultsTitle.textContent = 'Resultados para «' + state.query + '»'; return; }
   const parts = state.cwd ? state.cwd.split('/') : [];
@@ -389,6 +415,12 @@ function render(silent) {
   itemsEl.hidden = false;
   const frag = document.createDocumentFragment();
   folders.forEach((f) => frag.append(buildFolder(f)));
+  if (folders.length && files.length) {
+    const cut = document.createElement('li');
+    cut.className = 'salto';
+    cut.setAttribute('role', 'presentation');
+    frag.append(cut);
+  }
   files.forEach((f) => frag.append(buildFile(f)));
   [...frag.children].forEach((li, i) => li.style.setProperty('--i', Math.min(i, 14)));
   itemsEl.append(frag);
@@ -466,6 +498,7 @@ function buildFile(f) {
   a.href = viewerHref(f.path);
   a.setAttribute('aria-describedby', 'm' + id);
   a.firstChild.textContent = f.name;
+  PORTADAS.watch(li.querySelector('.item-preview'), f);
   const r = li.querySelector('.item-route span');
   if (r) r.textContent = route;
   li.querySelector('.sel-input').setAttribute('aria-label', 'Seleccionar «' + f.name + '»');

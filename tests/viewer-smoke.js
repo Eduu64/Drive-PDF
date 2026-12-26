@@ -36,7 +36,7 @@ async function run(label, desktop) {
   const page = { getViewport: ({ scale }) => ({ width: 595 * scale, height: 842 * scale }), render: () => ({ promise: Promise.resolve(), cancel() {} }), streamTextContent: () => ({}) };
   w.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage: async () => page }) }), renderTextLayer: () => ({ promise: Promise.resolve(), cancel() {} }) };
   w.PDFLib = {};
-  const code = [COMMON_JS, VIEWER_JS, UI_JS].map((f) => fs.readFileSync(f, 'utf8').replace(/^'use strict';/m, '')).join('\n;\n');
+  const code = [COMMON_JS, path.join(root, 'js/portadas.js'), VIEWER_JS, UI_JS].map((f) => fs.readFileSync(f, 'utf8').replace(/^'use strict';/m, '')).join('\n;\n');
   try { w.eval(code); } catch (e) { console.log('EXCEPCIÓN al cargar:', e.stack); process.exit(1); }
   await sleep(250);
   const $ = (s) => w.document.querySelector(s), $$ = (s) => [...w.document.querySelectorAll(s)];

@@ -60,17 +60,19 @@
           <ul class="tree" id="tree" role="list"></ul>
         </nav>
         <div class="sb-guard" id="sb-guard">
-          <p><strong>Vigía está de guardia</strong><span>Revisa cada PDF que subes antes de guardarlo.</span></p>
+          <p><strong>Vigía está de guardia</strong><span>Revisa cada PDF que subes.</span></p>
         </div>
+        <a class="a-homelab" id="a-homelab" href="/"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Volver a Homelab</a>
       </aside>
 
       <!-- ===== Contenido ===== -->
       <main class="main" id="main" tabindex="-1">
-        <h1 class="library-heading" id="page-title">Biblioteca</h1>
-
         <div class="toolbar">
-          <nav class="crumbs" id="crumbs" aria-label="Ruta de carpetas"><ol></ol></nav>
-          <h2 class="results-title" id="results-title" hidden></h2>
+          <div class="titulo">
+            <nav class="crumbs" id="crumbs" aria-label="Ruta de carpetas"><ol></ol></nav>
+            <h1 class="library-heading" id="page-title">Biblioteca</h1>
+            <h2 class="results-title" id="results-title" hidden></h2>
+          </div>
 
           <div class="tools">
             <button type="button" class="btn" id="folder-btn">
@@ -88,17 +90,9 @@
           </div>
         </div>
 
-        <section class="recents" id="recents" aria-roledescription="carrusel" aria-labelledby="rc-title" hidden>
-          <div class="rc-head">
-            <h2 class="rc-title" id="rc-title">Recientes</h2>
-            <p class="rc-sub">Los últimos PDF que han entrado o cambiado.</p>
-            <div class="rc-nav">
-              <button type="button" class="rc-btn" id="rc-prev" aria-label="Anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
-              <button type="button" class="rc-btn" id="rc-next" aria-label="Siguientes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-            </div>
-          </div>
-          <ul class="rc-track" id="rc-track" role="list" tabindex="0" aria-label="Documentos recientes; usa las flechas para desplazarte"></ul>
-          <div class="rc-dots" id="rc-dots"></div>
+        <section class="seguir" id="seguir" aria-labelledby="sg-title" hidden>
+          <h2 class="rc-title" id="sg-title">Seguir leyendo</h2>
+          <ul id="sg-list" role="list"></ul>
         </section>
 
         <div class="selbar" id="selbar" role="region" aria-label="Acciones de selección" hidden>
@@ -113,6 +107,18 @@
 
         <ul class="items is-list" id="items" role="list" aria-busy="true" aria-label="Documentos y carpetas"></ul>
         <div id="state"></div>
+
+        <section class="recents" id="recents" aria-roledescription="carrusel" aria-labelledby="rc-title" hidden>
+          <div class="rc-head">
+            <h2 class="rc-title" id="rc-title">Últimos añadidos</h2>
+            <div class="rc-nav">
+              <button type="button" class="rc-btn" id="rc-prev" aria-label="Anteriores"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+              <button type="button" class="rc-btn" id="rc-next" aria-label="Siguientes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+          </div>
+          <ul class="rc-track" id="rc-track" role="list" tabindex="0" aria-label="Documentos recientes; usa las flechas para desplazarte"></ul>
+          <div class="rc-dots" id="rc-dots" hidden></div>
+        </section>
       </main>
     </div>
   </div>
@@ -221,6 +227,7 @@
 
   <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
 
+  <script src="/js/portadas.js"></script>
   <script src="/js/drive.js"></script>
   <script src="/js/art.js"></script>
 </body>

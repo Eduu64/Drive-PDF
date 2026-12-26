@@ -32,7 +32,7 @@ const eval_ = (f) => w.eval(fs.readFileSync(root + f, 'utf8'));
 let pass = 0, fail = 0;
 const ok = (c, m) => { c ? pass++ : (fail++, console.log('  ✗ FALLA:', m)); if (c) console.log('  ✓', m); };
 (async () => {
-  try { w.eval(fs.readFileSync(root + 'public/js/common.js', 'utf8') + '\n;' + fs.readFileSync(root + 'public/js/drive.js', 'utf8').replace(/^'use strict';/m, '')); } catch (e) { console.log('EXCEPCIÓN al cargar:', e.stack); process.exit(1); }
+  try { w.eval(fs.readFileSync(root + 'public/js/common.js', 'utf8') + '\n;' + fs.readFileSync(root + 'public/js/portadas.js', 'utf8') + '\n;' + fs.readFileSync(root + 'public/js/drive.js', 'utf8').replace(/^'use strict';/m, '')); } catch (e) { console.log('EXCEPCIÓN al cargar:', e.stack); process.exit(1); }
   await sleep(150);
   const $ = (s) => w.document.querySelector(s), $$ = (s) => [...w.document.querySelectorAll(s)];
   console.log('— Render inicial —');
